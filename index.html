@@ -271,6 +271,7 @@ dialog p.d{margin:0 0 .9rem;color:var(--mute);font-size:.95rem;line-height:1.55}
     <div class="details" id="details">
       <div class="drow"><label for="eFolder">📁 폴더</label><select id="eFolder"></select></div>
       <div class="drow"><label for="tagIn">🏷 태그</label><div class="tagbox" id="tagbox"></div></div>
+      <div class="drow" id="locRow"><label>☁ 동기화</label><button class="rbtn" id="eLocal" type="button">동기화됨</button></div>
       <div class="drow" id="remRow"><label>⏰ 알림</label><button class="rbtn" id="eRem" type="button">알림 없음</button></div>
     </div>
     <div class="related" id="related"></div>
@@ -373,12 +374,12 @@ function saveProfiles(){GL.set('profiles',profiles)}
 const dbName=id=>'qm_'+id;
 function openDB(id){return new Promise((res,rej)=>{const r=indexedDB.open(dbName(id),1);r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 const store=m=>db.transaction('items',m).objectStore('items');
-const norm=it=>({kind:'memo',title:'',body:'',items:[],star:false,pin:false,folder:'',tags:[],del:null,remind:null,repeat:'none',fired:false,hist:[],files:[],...it});
+const norm=it=>({local:false,kind:'memo',title:'',body:'',items:[],star:false,pin:false,folder:'',tags:[],del:null,remind:null,repeat:'none',fired:false,hist:[],files:[],...it});
 const dbAll=()=>new Promise((res,rej)=>{const r=store('readonly').getAll();r.onsuccess=()=>res(r.result.map(norm));r.onerror=()=>rej(r.error)});
 const rawPut=v=>new Promise((res,rej)=>{const r=store('readwrite').put(v);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
 const rawDel=id=>new Promise((res,rej)=>{const r=store('readwrite').delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
 const rawGet=id=>new Promise((res,rej)=>{const r=store('readonly').get(id);r.onsuccess=()=>res(r.result?norm(r.result):null);r.onerror=()=>rej(r.error)});
-const dbPut=async v=>{await rawPut(v);if(P&&P.auth){markDirty(v.id,'put');schedSync(1500)}};
+const dbPut=async v=>{await rawPut(v);if(P&&P.auth){markDirty(v.id,v.local?'del':'put');schedSync(1500)}};
 const dbDel=async id=>{await rawDel(id);if(P&&P.auth){markDirty(id,'del');schedSync(1500)}};
 function inits(n){return (String(n).trim()[0]||'?').toUpperCase()}
 async function readOldV1(){
@@ -571,7 +572,7 @@ function render(){
     const n=document.createElement('div');n.className='note'+(sel.has(it.id)?' sel':'')+(it.del?' gone':'');
     const title=it.title||(it.kind==='memo'?(it.body||'').split('\n')[0]:it.kind==='todo'?(it.items?.[0]?.t||''):'')||'제목 없음';
     const late=it.remind&&it.remind<Date.now();
-    const badges=(it.pin?'<span class="badge">📌</span>':'')+(it.star?'<span class="badge star">⭐</span>':'')+(it.kind!=='memo'?`<span class="badge ${it.kind}">${it.kind==='todo'?'할 일':'🔒'}</span>`:'')+(it.folder?`<span class="badge fold">📁 ${esc(it.folder)}</span>`:'')+(it.remind?`<span class="badge ${late?'late':'rem'}">⏰ ${late?'지남 ':''}${fmtRem(it.remind)}${it.repeat&&it.repeat!=='none'?' 🔁':''}</span>`:'');
+    const badges=(it.pin?'<span class="badge">📌</span>':'')+(it.star?'<span class="badge star">⭐</span>':'')+(it.kind!=='memo'?`<span class="badge ${it.kind}">${it.kind==='todo'?'할 일':'🔒'}</span>`:'')+(it.folder?`<span class="badge fold">📁 ${esc(it.folder)}</span>`:'')+(it.local&&P&&P.auth?'<span class="badge">📱 이 기기만</span>':'')+(it.remind?`<span class="badge ${late?'late':'rem'}">⏰ ${late?'지남 ':''}${fmtRem(it.remind)}${it.repeat&&it.repeat!=='none'?' 🔁':''}</span>`:'');
     let pv='';
     if(it.kind==='memo'){const body=it.title?it.body:(it.body||'').split('\n').slice(1).join('\n');pv=body?`<div class="pv">${hl(body.slice(0,300),terms)}</div>`:''}
     else if(it.kind==='secret')pv='<div class="pv dots">●●●●●●●●</div>';
@@ -663,7 +664,7 @@ const TPL=[
 ];
 const md=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()};
 let E=null,editorDirty=false,eurls=[],autoT=null,assistT=null,saving=false;
-const blank=k=>({id:null,kind:k||'memo',title:'',body:'',items:[{t:'',done:false}],star:false,pin:false,folder:'',tags:[],remind:null,repeat:'none',fired:false,hist:[],sec:{site:'',user:'',pw:'',note:''},files:[],ts:null,del:null});
+const blank=k=>({local:false,id:null,kind:k||'memo',title:'',body:'',items:[{t:'',done:false}],star:false,pin:false,folder:'',tags:[],remind:null,repeat:'none',fired:false,hist:[],sec:{site:'',user:'',pw:'',note:''},files:[],ts:null,del:null});
 const sigOf=e=>JSON.stringify([e.kind,e.title,e.body,(e.items||[]).map(x=>x.t+(x.done?1:0))]);
 async function openEditor(it,opts={}){
   let e;
@@ -703,7 +704,7 @@ function assist(){
 function paintDetails(){
   const fs=$('#eFolder');fs.innerHTML='<option value="">폴더 없음</option>'+folders().map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join('')+(E.folder&&!folders().includes(E.folder)?`<option value="${esc(E.folder)}">${esc(E.folder)}</option>`:'')+'<option value="__new">＋ 새 폴더…</option>';fs.value=E.folder||'';
   fs.onchange=async()=>{if(fs.value==='__new'){const n=await askText('새 폴더 이름','',12);if(n){addFolder(n);E.folder=n}paintDetails();dirty();return}E.folder=fs.value;dirty()};
-  paintTags();paintRem();
+  paintTags();paintRem();paintLoc();
 }
 function paintTags(){
   const tb=$('#tagbox');tb.innerHTML=E.tags.map((t,i)=>`<span class="pill">#${esc(t)}<button type="button" data-i="${i}" aria-label="태그 삭제">✕</button></span>`).join('')+'<input id="tagIn" placeholder="태그 입력 후 Enter" maxlength="12" autocomplete="off">';
@@ -712,6 +713,8 @@ function paintTags(){
   inp.onkeydown=e=>{if(e.key==='Enter'||e.key===','||e.key===' '){e.preventDefault();add();$('#tagIn').focus()}else if(e.key==='Backspace'&&!inp.value&&E.tags.length){E.tags.pop();paintTags();dirty();$('#tagIn').focus()}};
   inp.onblur=()=>{if(inp.value.trim())add()};
 }
+function paintLoc(){$('#locRow').style.display=P&&P.auth?'':'none';$('#eLocal').textContent=E.local?'📱 이 기기에만 보관 (다른 기기엔 안 보여요)':'☁️ 내 계정에 동기화'}
+$('#eLocal').onclick=()=>{E.local=!E.local;paintLoc();dirty();toast(E.local?'이 기기에만 보관해요':'동기화해요')};
 function paintRem(){
   $('#remRow').style.display=E.kind==='secret'?'none':'';
   $('#eRem').textContent=E.remind?('⏰ '+fmtRem(E.remind)+(E.repeat!=='none'?' · '+({daily:'매일',weekly:'매주',monthly:'매월',weekday:'평일'}[E.repeat]):'')):'알림 없음 · 눌러서 설정';
@@ -810,7 +813,7 @@ async function persist(quiet){
     const now=Date.now();
     if(E.kind!=='secret'&&!E.folder){const f=autoFolder({title:E.title,body:E.kind==='memo'?E.body:'',items:E.kind==='todo'?E.items:[]});if(f&&folders().includes(f)&&!E._noAuto){E.folder=f;E._noAuto=true;if(!$('#editor').hidden)paintDetails()}}
     if(E.kind!=='secret'&&E.id&&E.orig&&!E.histDone&&sigOf(E)!==E.origSig){E.hist=[E.orig,...(E.hist||[]).filter(h=>h.ts!==E.orig.ts)].slice(0,15);E.histDone=true}
-    const r={id:E.id||uid(),kind:E.kind,title:E.title.trim(),body:E.kind==='memo'?E.body:'',items:E.kind==='todo'?E.items.filter(x=>x.t.trim()):[],star:!!E.star,pin:!!E.pin,folder:E.folder||'',tags:E.tags.slice(),del:null,remind:E.kind==='secret'?null:E.remind,repeat:E.repeat||'none',fired:!!E.fired,hist:E.kind==='secret'?[]:(E.hist||[]),ts:E.ts||now,upd:now,files:E.files.slice()};
+    const r={id:E.id||uid(),kind:E.kind,title:E.title.trim(),body:E.kind==='memo'?E.body:'',items:E.kind==='todo'?E.items.filter(x=>x.t.trim()):[],star:!!E.star,pin:!!E.pin,local:!!E.local,folder:E.folder||'',tags:E.tags.slice(),del:null,remind:E.kind==='secret'?null:E.remind,repeat:E.repeat||'none',fired:!!E.fired,hist:E.kind==='secret'?[]:(E.hist||[]),ts:E.ts||now,upd:now,files:E.files.slice()};
     if(E.kind==='secret'){if(!sessionKey&&!(await ensureUnlocked()))return null;r.sec=await encObj(sessionKey,E.sec)}
     await dbPut(r);E.id=r.id;E.ts=r.ts;editorDirty=false;await load();return r;
   }finally{saving=false}
@@ -1126,13 +1129,15 @@ $('#fImp').onchange=async e=>{
 const SB='https://oaunkxraooxlrpqupbdr.supabase.co',SBKEY='sb_publishable_-SMmcHjPupcXmUdWQaDtAQ_qxkWN84q',API='https://study-quiz-app-peach.vercel.app';
 const toEmail=u=>String(u).trim().toLowerCase()+'@id.aistudy.invalid';
 const jfetch=async(url,opt)=>{let r;try{r=await fetch(url,opt)}catch(e){throw new Error('인터넷 연결을 확인해 주세요')}let j={};try{j=await r.json()}catch(e){}return {r,j}};
+const pwWrap=(u,p)=>'Qm!'+p+':'+String(u).trim().toLowerCase();
 async function doLogin(username,password){
-  const {r,j}=await jfetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({email:toEmail(username),password})});
+  let {r,j}=await jfetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({email:toEmail(username),password:pwWrap(username,password)})});
+  if(!r.ok&&(r.status===400||r.status===401)&&password.length>=6){const o=await jfetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({email:toEmail(username),password})});if(o.r.ok){r=o.r;j=o.j}}
   if(!r.ok)throw new Error(r.status===400||r.status===401?'아이디 또는 비밀번호가 맞지 않아요':'로그인하지 못했어요. 잠시 후 다시 시도해 주세요');
   return {uid:j.user.id,username:String(username).trim().toLowerCase(),access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000};
 }
 async function doSignup(username,password){
-  const {r,j}=await jfetch(API+'/api/memo-signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+  const {r,j}=await jfetch(API+'/api/memo-signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password:pwWrap(username,password)})});
   if(!r.ok)throw new Error(j.error||'가입하지 못했어요');
 }
 async function getToken(p){
@@ -1202,10 +1207,10 @@ async function sync(manual){
       for(const row of rows){
         last=Math.max(last,row.srv);
         const d=getDirty(prof);
-        if(row.deleted){const l=await rawGet(row.id);if(l){await rawDel(row.id);pulled++}if(d[row.id]){delete d[row.id];setDirty(prof,d)}continue}
+        if(row.deleted){const l=await rawGet(row.id);if(l&&!l.local){await rawDel(row.id);pulled++}if(d[row.id]){delete d[row.id];setDirty(prof,d)}continue}
         const data=row.data||{};if(data.kind==='secret'&&prof.noSecretSync)continue;
         const local=await rawGet(row.id);
-        if(local&&local.upd>=row.upd)continue;
+        if(local&&(local.local||local.upd>=row.upd))continue;
         const files=[];
         for(const f of (data.files||[])){
           const old=local&&(local.files||[]).find(x=>x.path===f.path&&x.blob);
@@ -1223,6 +1228,7 @@ async function sync(manual){
       const m=dirty[id];
       if(m.op==='del'){out.push({row:{user_id:uidv,id,upd:Date.now(),data:null,deleted:true},id,t:m.t});continue}
       const it=await rawGet(id);
+      if(it&&it.local){out.push({row:{user_id:uidv,id,upd:Date.now(),data:null,deleted:true},id,t:m.t});continue}
       if(!it){out.push({row:{user_id:uidv,id,upd:Date.now(),data:null,deleted:true},id,t:m.t});continue}
       if(it.kind==='secret'&&prof.noSecretSync){out.push({skip:true,id,t:m.t});continue}
       let changedF=false;const meta=[];
@@ -1277,9 +1283,9 @@ function authDialog(opts){
   const draw=()=>{
     const su=mode==='signup';
     const d=openDlg(`<h3>${opts.relogin?'다시 로그인':su?'내 아이디 만들기':'로그인'}</h3>
-     <p class="d">${su?'이메일 없이 아이디와 비밀번호만 쓰면 돼요.':'가족이 만든 내 아이디로 들어오세요.'}</p>
+     <p class="d">${su?'이메일 없이 아이디와 비밀번호(숫자 4자리 이상)만 쓰면 돼요.':'가족이 만든 내 아이디로 들어오세요.'}</p>
      <input class="txt" id="au" placeholder="아이디 (영문 소문자·숫자 4~20자)" autocomplete="username" autocapitalize="off" value="${esc(un)}" ${opts.relogin?'readonly':''}>
-     <input class="txt" id="ap" type="password" placeholder="비밀번호 (영문+숫자 8자 이상)" autocomplete="${su?'new-password':'current-password'}">
+     <input class="txt" id="ap" type="password" placeholder="비밀번호 (숫자 4자리 이상)" autocomplete="${su?'new-password':'current-password'}">
      ${su?'<input class="txt" id="ap2" type="password" placeholder="비밀번호 한 번 더" autocomplete="new-password"><div class="sec">글자 크기</div><div class="sz" id="asz">'+FS.map((f,i)=>'<button type="button" data-i="'+i+'" class="'+(i===fs?'on':'')+'">'+f.n+'</button>').join('')+'</div><p class="hint">비밀번호를 잊으면 직접 찾을 수 없어요. 가족과 따로 적어 두세요.</p>':''}
      <div id="aerr" class="hint" style="color:#C0301A" hidden></div>
      <button class="opt pri" id="aok" type="button">${su?'가입하고 시작':'로그인'}</button>
@@ -1293,7 +1299,7 @@ function authDialog(opts){
       if(busyNow)return;
       const u=d.querySelector('#au').value.trim().toLowerCase(),p=d.querySelector('#ap').value;
       if(!/^[a-z0-9_]{4,20}$/.test(u))return err('아이디는 영문 소문자, 숫자, 밑줄(_) 4~20자로 써 주세요');
-      if(!p)return err('비밀번호를 입력해 주세요');
+      if(p.length<4)return err('비밀번호는 4자리 이상으로 써 주세요');
       if(su){if(p!==d.querySelector('#ap2').value)return err('두 비밀번호가 달라요')}
       busyNow=true;err('');const btn=d.querySelector('#aok');btn.disabled=true;btn.textContent='잠시만요…';
       try{
@@ -1321,13 +1327,13 @@ async function attachAccount(auth,fs,opts){
   await useProfile(p.id);toast(auth.username+' 계정으로 시작해요');
 }
 function changePwDialog(){
-  const d=openDlg(`<h3>비밀번호 바꾸기</h3><input class="txt" id="np1" type="password" placeholder="새 비밀번호 (영문+숫자 8자 이상)" autocomplete="new-password"><input class="txt" id="np2" type="password" placeholder="한 번 더" autocomplete="new-password"><div id="perr2" class="hint" style="color:#C0301A" hidden></div><button class="opt pri" id="pk" type="button">바꾸기</button><button class="opt ctr" id="pc2" type="button">취소</button>`);
+  const d=openDlg(`<h3>비밀번호 바꾸기</h3><input class="txt" id="np1" type="password" placeholder="새 비밀번호 (숫자 4자리 이상)" autocomplete="new-password"><input class="txt" id="np2" type="password" placeholder="한 번 더" autocomplete="new-password"><div id="perr2" class="hint" style="color:#C0301A" hidden></div><button class="opt pri" id="pk" type="button">바꾸기</button><button class="opt ctr" id="pc2" type="button">취소</button>`);
   d.querySelector('#pc2').onclick=()=>d.close();
   d.querySelector('#pk').onclick=async()=>{
     const a=d.querySelector('#np1').value,b=d.querySelector('#np2').value,e=d.querySelector('#perr2');const fail=m=>{e.hidden=false;e.textContent=m};
-    if(a.length<8||!/[A-Za-z]/.test(a)||!/\d/.test(a))return fail('영문과 숫자를 섞어 8자 이상으로 써 주세요');if(a!==b)return fail('두 비밀번호가 달라요');
+    if(a.length<4)return fail('4자리 이상으로 써 주세요');if(a!==b)return fail('두 비밀번호가 달라요');
     const tok=await getToken(P);if(!tok)return fail('다시 로그인해 주세요');
-    try{await sbReq('/auth/v1/user',tok,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:a})});d.close();toast('비밀번호를 바꿨어요')}catch(er){fail('바꾸지 못했어요. 지금 비밀번호와 다르게 써 주세요')}
+    try{await sbReq('/auth/v1/user',tok,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pwWrap(P.auth.username,a)})});d.close();toast('비밀번호를 바꿨어요')}catch(er){fail('바꾸지 못했어요. 지금 비밀번호와 다르게 써 주세요')}
   };
 }
 
