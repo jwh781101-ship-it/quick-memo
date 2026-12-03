@@ -458,7 +458,7 @@ async function useProfile(id){
   P=p;GL.set('current',id);if(db)db.close();db=await openDB(id);
   applySettings();$('#bProf').textContent=inits(P.name);$('#bProf').style.background=P.color;
   filter='all';fFolder=null;fTag='';query='';aiIds=null;$('#q').value='';syncSearchUI();setChip('all');selecting=false;sel.clear();
-  paintSync();await load();runPending();checkReminders();if(P.auth)schedSync(200);
+  paintSync();await load();const wasPending=!!pendingAct;runPending();if(!wasPending&&isDesk()&&!E){const f=visible().list.find(i=>i.kind!=='secret');if(f)await openEditor(f)}checkReminders();if(P.auth)schedSync(200);
 }
 function setChip(f){document.querySelectorAll('#chips .chip').forEach(c=>c.classList.toggle('on',c.dataset.f===f))}
 function openProfilePicker(first){
