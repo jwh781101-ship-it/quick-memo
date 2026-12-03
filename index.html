@@ -21,6 +21,10 @@ button{cursor:pointer}
 .top{display:flex;align-items:center;gap:.6rem;margin:.2rem 0 .8rem}
 .top h1{margin:0;font-size:1.6rem;letter-spacing:-.04em;flex:1}
 .top h1 b{color:var(--main)}
+#bSync[hidden]{display:none}
+#bSync.err{border-color:#E8452C}
+#bSync.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .avatar{width:2.5rem;height:2.5rem;border-radius:50%;border:0;display:grid;place-items:center;font-weight:800;font-size:1.05rem;color:#fff;flex:none}
 .iconbtn{width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-size:1.15rem;flex:none}
 .search{position:relative;margin-bottom:.5rem}
@@ -211,6 +215,7 @@ dialog p.d{margin:0 0 .9rem;color:var(--mute);font-size:.95rem;line-height:1.55}
 <div class="app" id="app">
   <div class="top">
     <h1>빠른 <b>메모</b></h1>
+    <button class="iconbtn" id="bSync" type="button" aria-label="동기화 상태" hidden>☁️</button>
     <button class="iconbtn" id="bSet" type="button" aria-label="설정">⚙️</button>
     <button class="avatar" id="bProf" type="button" aria-label="프로필 바꾸기">?</button>
   </div>
@@ -352,7 +357,7 @@ async function ensureUnlocked(){
     const pin=await pinDialog({title:'잠금 번호 만들기',desc:'비밀번호 메모를 암호로 지키는 번호예요. 잊어버리면 비밀번호 메모를 되살릴 수 없으니 꼭 기억해 두세요.',confirm:true,okText:'만들기'});
     if(!pin)return false;
     const salt=b64e(crypto.getRandomValues(new Uint8Array(16)));const key=await deriveKey(pin,salt);
-    P.lock={salt,check:await encObj(key,{ok:1})};saveProfiles();sessionKey=key;toast('잠금 번호를 만들었어요');return true;
+    P.lock={salt,check:await encObj(key,{ok:1})};saveProfiles();sessionKey=key;toast('잠금 번호를 만들었어요');if(P.auth)schedSync(500);return true;
   }
   for(let i=0;i<5;i++){
     const pin=await pinDialog({title:'잠금 번호 입력',desc:i?'번호가 맞지 않아요. 다시 입력해 주세요.':'비밀번호 메모를 열려면 번호가 필요해요.',okText:'열기'});
@@ -370,8 +375,11 @@ function openDB(id){return new Promise((res,rej)=>{const r=indexedDB.open(dbName
 const store=m=>db.transaction('items',m).objectStore('items');
 const norm=it=>({kind:'memo',title:'',body:'',items:[],star:false,pin:false,folder:'',tags:[],del:null,remind:null,repeat:'none',fired:false,hist:[],files:[],...it});
 const dbAll=()=>new Promise((res,rej)=>{const r=store('readonly').getAll();r.onsuccess=()=>res(r.result.map(norm));r.onerror=()=>rej(r.error)});
-const dbPut=v=>new Promise((res,rej)=>{const r=store('readwrite').put(v);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
-const dbDel=id=>new Promise((res,rej)=>{const r=store('readwrite').delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
+const rawPut=v=>new Promise((res,rej)=>{const r=store('readwrite').put(v);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
+const rawDel=id=>new Promise((res,rej)=>{const r=store('readwrite').delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
+const rawGet=id=>new Promise((res,rej)=>{const r=store('readonly').get(id);r.onsuccess=()=>res(r.result?norm(r.result):null);r.onerror=()=>rej(r.error)});
+const dbPut=async v=>{await rawPut(v);if(P&&P.auth){markDirty(v.id,'put');schedSync(1500)}};
+const dbDel=async id=>{await rawDel(id);if(P&&P.auth){markDirty(id,'del');schedSync(1500)}};
 function inits(n){return (String(n).trim()[0]||'?').toUpperCase()}
 async function readOldV1(){
   return new Promise(res=>{let r;try{r=indexedDB.open('quickmemo')}catch(e){res([]);return}
@@ -389,15 +397,15 @@ async function useProfile(id){
   P=p;GL.set('current',id);if(db)db.close();db=await openDB(id);
   applySettings();$('#bProf').textContent=inits(P.name);$('#bProf').style.background=P.color;
   filter='all';fFolder=null;fTag='';query='';aiIds=null;$('#q').value='';syncSearchUI();setChip('all');selecting=false;sel.clear();
-  await load();runPending();checkReminders();
+  paintSync();await load();runPending();checkReminders();if(P.auth)schedSync(200);
 }
 function setChip(f){document.querySelectorAll('#chips .chip').forEach(c=>c.classList.toggle('on',c.dataset.f===f))}
 function openProfilePicker(first){
-  const rows=profiles.map(p=>`<div class="prof ${P&&P.id===p.id?'cur':''}" data-id="${p.id}" role="button" tabindex="0"><button class="avatar" style="background:${p.color}" type="button">${esc(inits(p.name))}</button><div class="nm">${esc(p.name)}<small>${p.lockApp?'🔒 번호로 열기':'글자 '+FS[p.settings?.fs??1].n}</small></div></div>`).join('');
+  const rows=profiles.map(p=>`<div class="prof ${P&&P.id===p.id?'cur':''}" data-id="${p.id}" role="button" tabindex="0"><button class="avatar" style="background:${p.color}" type="button">${esc(inits(p.name))}</button><div class="nm">${esc(p.name)}<small>${p.auth?'☁️ 계정 '+esc(p.auth.username)+' · ':''}${p.lockApp?'🔒 번호로 열기':'글자 '+FS[p.settings?.fs??1].n}</small></div></div>`).join('');
   const d=openDlg(`<h3>${first?'처음 오셨나요?':'누가 쓰나요?'}</h3><p class="d">${first?'사람마다 메모가 따로 저장돼요. 이름을 정해 시작해 보세요.':'프로필마다 메모, 글자 크기, 잠금 번호가 따로 저장돼요.'}</p>${rows}
    <button class="opt" id="np" type="button">＋ 새 프로필 만들기</button>${first?'':'<button class="opt ctr" id="pc" type="button">닫기</button>'}`);
   d.querySelectorAll('.prof').forEach(el=>el.onclick=async()=>{d.close();await useProfile(el.dataset.id)});
-  d.querySelector('#np').onclick=()=>newProfileDialog(first);
+  d.querySelector('#np').onclick=()=>newProfileChoice(first);
   const pc=d.querySelector('#pc');if(pc)pc.onclick=()=>d.close();
   d.oncancel=e=>{if(!P)e.preventDefault()};
 }
@@ -611,7 +619,7 @@ function openFolderDialog(){
   d.querySelector('#fdel').onclick=()=>deleteFolderDialog();
   d.querySelector('#fcl').onclick=()=>d.close();
 }
-function addFolder(n){n=n.trim();if(!n)return;if(!P.settings.folders)P.settings.folders=DEF_FOLDERS.slice();if(!P.settings.folders.includes(n)){P.settings.folders.push(n);saveProfiles()}}
+function addFolder(n){n=n.trim();if(!n)return;if(!P.settings.folders)P.settings.folders=DEF_FOLDERS.slice();if(!P.settings.folders.includes(n)){P.settings.folders.push(n);saveProfiles();if(P.auth)schedSync(1500)}}
 function deleteFolderDialog(){
   const d=openDlg(`<h3>폴더 삭제</h3><p class="d">폴더만 지워지고 안의 메모는 '미분류'로 남아요.</p>${folders().map(f=>`<button class="opt" type="button" data-f="${esc(f)}">🗑 ${esc(f)}</button>`).join('')||'<p class="hint">지울 폴더가 없어요.</p>'}<button class="opt ctr" id="bk" type="button">뒤로</button>`);
   d.querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{const f=b.dataset.f;P.settings.folders=folders().filter(x=>x!==f);saveProfiles();for(const it of items.filter(i=>i.folder===f)){it.folder='';await dbPut(it)}if(fFolder===f)fFolder=null;await load();openFolderDialog()});
@@ -847,6 +855,7 @@ function printNote(e){
 /* ================= AI 도우미 (필요할 때만, 토큰 최소) ================= */
 let aiLeft=null;
 async function aiEnsure(){
+  if(!P.auth){toast('AI 기능은 로그인 후 쓸 수 있어요 (설정 > 계정)');return false}
   if(P.settings.ai)return true;
   const ok=await confirmDlg('AI 기능을 켤까요?','정리, 요약, 분류, 의미 검색, 사진 글자 추출을 누를 때만 해당 메모 글(또는 사진)이 AI 서버로 전송돼 처리돼요. 서버는 내용을 저장하지 않지만 AI 제공사로 전달되니 민감한 내용은 쓰지 마세요. 비밀번호 메모는 절대 보내지 않아요.','켜기','취소');
   if(ok){P.settings.ai=true;saveProfiles()}return ok;
@@ -855,7 +864,8 @@ async function aiCall(task,body){
   if(!(await aiEnsure()))return null;
   busy('AI가 읽는 중…');
   try{
-    const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,...body})});
+    const tok=await getToken(P);if(!tok){unbusy();toast('다시 로그인이 필요해요');return null}
+    const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({task,...body})});
     let j={};try{j=await r.json()}catch(e){}
     if(!r.ok)throw new Error(j.error||'AI 요청에 실패했어요');
     if(typeof j.left==='number')aiLeft=j.left;return j;
@@ -1040,6 +1050,9 @@ function openSettings(){
    <div class="sec">글자 크기</div><div class="sz" id="szs">${FS.map((f,i)=>`<button type="button" data-i="${i}" class="${i===(s.fs??1)?'on':''}">${f.n}</button>`).join('')}</div>
    <div class="prev" id="prev">이 정도 크기로 보여요.<br><b>가나다라마바사 12345</b></div>
    <div class="sec">화면</div><div class="sz" style="grid-template-columns:repeat(3,1fr)" id="ths">${[['auto','자동'],['light','밝게'],['dark','어둡게']].map(([v,n])=>`<button type="button" data-t="${v}" class="${s.theme===v?'on':''}">${n}</button>`).join('')}</div>
+   <div class="sec">계정</div>
+   ${P.auth?`<div class="plan"><b>☁️ 아이디 ${esc(P.auth.username)}</b><br>${P.auth.bad?'⚠️ 다시 로그인이 필요해요':(P.sync?.at?'마지막 동기화 '+fmtDate(P.sync.at):'아직 동기화 전이에요')}<br>이 아이디로 로그인하면 어느 기기에서든 같은 메모가 보여요.</div>
+   <button class="opt" id="sy" type="button">🔄 지금 동기화</button><button class="opt" id="cpw" type="button">🔑 계정 비밀번호 바꾸기</button><button class="opt danger" id="lo" type="button">로그아웃<small>이 기기의 메모는 남고 동기화만 멈춰요</small></button>`:`<div class="plan">로그인하지 않은 프로필이에요. 메모는 이 기기에만 저장돼요.</div><button class="opt pri" id="li" type="button">☁️ 로그인하고 동기화하기</button>`}
    <div class="sec">AI 도우미</div>
    <label class="opt" style="display:flex;gap:.6rem;align-items:center"><input type="checkbox" id="aion" ${s.ai?'checked':''} style="width:1.2rem;height:1.2rem"> AI 기능 사용 (정리·요약·분류·의미 검색·사진 글자 추출)</label>
    <div class="plan"><b>이용 안내</b><br>지금은 모든 기능을 무료 체험으로 열어 두었고, AI는 하루 사용 한도가 있어요.${aiLeft!=null?' (오늘 남은 한도 '+aiLeft+'점)':''}<br>정식 출시 때 AI·사진 글자 추출·기기 간 동기화는 유료(프리미엄)로 나뉠 예정이에요.</div>
@@ -1060,13 +1073,18 @@ function openSettings(){
   d.querySelectorAll('#szs button').forEach(b=>b.onclick=()=>{s.fs=+b.dataset.i;apply();d.querySelectorAll('#szs button').forEach(x=>x.classList.toggle('on',x===b))});
   d.querySelectorAll('#ths button').forEach(b=>b.onclick=()=>{s.theme=b.dataset.t;apply();d.querySelectorAll('#ths button').forEach(x=>x.classList.toggle('on',x===b))});
   d.querySelector('#aion').onchange=e=>{s.ai=e.target.checked;saveProfiles()};
+  const g=id=>d.querySelector(id);
+  if(g('#sy'))g('#sy').onclick=async()=>{d.close();await sync(true)};
+  if(g('#cpw'))g('#cpw').onclick=()=>changePwDialog();
+  if(g('#lo'))g('#lo').onclick=async()=>{if(!(await confirmDlg('로그아웃할까요?','이 기기의 메모는 그대로 남고 동기화만 멈춰요. 다시 로그인하면 이어서 동기화돼요.','로그아웃','취소')))return;delete P.auth;delete P.sync;localStorage.removeItem('qm_dirty_'+P.id);saveProfiles();paintSync();toast('로그아웃했어요')};
+  if(g('#li'))g('#li').onclick=()=>authDialog({link:true});
   d.querySelector('#nt').onclick=async()=>{if('Notification' in window){try{await Notification.requestPermission()}catch(e){}openSettings()}};
   d.querySelector('#lk').onclick=async()=>{
     if(P.lock){const ok=await ensureUnlockedFresh();if(!ok)return openSettings()}
     const old=sessionKey;const pin=await pinDialog({title:'새 잠금 번호',desc:'새 번호로 비밀번호 메모를 다시 암호화해요.',confirm:true,okText:'바꾸기'});if(!pin)return openSettings();
     const salt=b64e(crypto.getRandomValues(new Uint8Array(16)));const key=await deriveKey(pin,salt);
     if(old){const all=await dbAll();for(const it of all){if(it.kind==='secret'&&it.sec){try{const plain=await decObj(old,it.sec);it.sec=await encObj(key,plain);await dbPut(it)}catch(e){}}}}
-    P.lock={salt,check:await encObj(key,{ok:1})};sessionKey=key;saveProfiles();toast('잠금 번호를 바꿨어요');await load();openSettings();
+    P.lock={salt,check:await encObj(key,{ok:1})};sessionKey=key;saveProfiles();toast('잠금 번호를 바꿨어요');if(P.auth){const dd=getDirty(P);(await dbAll()).filter(i=>i.kind==='secret').forEach(i=>dd[i.id]={op:'put',t:Date.now()+Math.random()});setDirty(P,dd);schedSync(500)}await load();openSettings();
   };
   const la=d.querySelector('#la');if(la)la.onchange=()=>{P.lockApp=la.checked;saveProfiles();toast(P.lockApp?'다음부터 열 때 번호를 물어요':'번호 없이 열려요')};
   d.querySelector('#ex').onclick=exportData;d.querySelector('#im').onclick=()=>$('#fImp').click();
@@ -1103,6 +1121,216 @@ $('#fImp').onchange=async e=>{
   }catch(err){toast('가져올 수 없는 파일이에요')}
 };
 
+
+/* ================= 계정 · 동기화 (Supabase) ================= */
+const SB='https://oaunkxraooxlrpqupbdr.supabase.co',SBKEY='sb_publishable_-SMmcHjPupcXmUdWQaDtAQ_qxkWN84q',API='https://study-quiz-app-peach.vercel.app';
+const toEmail=u=>String(u).trim().toLowerCase()+'@id.aistudy.invalid';
+const jfetch=async(url,opt)=>{let r;try{r=await fetch(url,opt)}catch(e){throw new Error('인터넷 연결을 확인해 주세요')}let j={};try{j=await r.json()}catch(e){}return {r,j}};
+async function doLogin(username,password){
+  const {r,j}=await jfetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({email:toEmail(username),password})});
+  if(!r.ok)throw new Error(r.status===400||r.status===401?'아이디 또는 비밀번호가 맞지 않아요':'로그인하지 못했어요. 잠시 후 다시 시도해 주세요');
+  return {uid:j.user.id,username:String(username).trim().toLowerCase(),access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000};
+}
+async function doSignup(username,password){
+  const {r,j}=await jfetch(API+'/api/memo-signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+  if(!r.ok)throw new Error(j.error||'가입하지 못했어요');
+}
+async function getToken(p){
+  const a=p&&p.auth;if(!a||a.bad)return null;
+  if(a.exp-60000>Date.now())return a.access;
+  try{
+    const {r,j}=await jfetch(SB+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SBKEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:a.refresh})});
+    if(!r.ok){if(r.status===400||r.status===401||r.status===403){a.bad=true;saveProfiles()}return null}
+    a.access=j.access_token;a.refresh=j.refresh_token;a.exp=Date.now()+(j.expires_in||3600)*1000;delete a.bad;saveProfiles();return a.access;
+  }catch(e){return null}
+}
+const DK=p=>'qm_dirty_'+p.id;
+const getDirty=p=>{try{return JSON.parse(localStorage.getItem(DK(p))||'{}')}catch(e){return {}}};
+const setDirty=(p,d)=>{try{localStorage.setItem(DK(p),JSON.stringify(d))}catch(e){}};
+function markDirty(id,op){const d=getDirty(P);d[id]={op,t:Date.now()+Math.random()};setDirty(P,d)}
+let syncing=false,syncAgain=false,syncT=null;
+function schedSync(ms){clearTimeout(syncT);syncT=setTimeout(()=>sync(),ms||1500)}
+function paintSync(state){
+  const b=$('#bSync');if(!P||!P.auth){b.hidden=true;return}
+  b.hidden=false;b.classList.toggle('err',state==='err'||!!P.auth.bad);b.classList.toggle('spin',state==='run');
+  b.textContent=state==='run'?'🔄':(state==='err'||P.auth.bad)?'⚠️':'☁️';
+  b.title=P.auth.bad?'다시 로그인이 필요해요':(state==='run'?'동기화 중':'동기화됨');
+}
+$('#bSync').onclick=()=>{if(P&&P.auth&&P.auth.bad)authDialog({relogin:true});else sync(true)};
+async function sbReq(path,tok,opt){
+  const r=await fetch(SB+path,{...opt,headers:{apikey:SBKEY,Authorization:'Bearer '+tok,...(opt&&opt.headers)}});
+  if(!r.ok){const t=await r.text().catch(()=>'');throw new Error('sb '+r.status+' '+t.slice(0,120))}return r;
+}
+const baseType=t=>String(t||'').split(';')[0];
+async function uploadFile(tok,uidv,noteId,f){
+  const ext=(f.name.split('.').pop()||'bin').replace(/[^a-z0-9]/gi,'').slice(0,5)||'bin';
+  const path=uidv+'/'+noteId+'/'+uid()+'.'+ext;
+  await sbReq('/storage/v1/object/memo-files/'+path,tok,{method:'POST',headers:{'Content-Type':baseType(f.type),'x-upsert':'true'},body:f.blob});
+  return path;
+}
+async function downloadFile(tok,path){const r=await sbReq('/storage/v1/object/authenticated/memo-files/'+path,tok);return await r.blob()}
+async function syncProfile(prof,tok){
+  const uidv=prof.auth.uid;
+  const r=await sbReq('/rest/v1/memo_profile?select=data&user_id=eq.'+uidv,tok);const rows=await r.json();
+  const srv=rows[0]?.data||{};let changed=false;
+  const fl=[...new Set([...(prof.settings.folders||DEF_FOLDERS),...(srv.folders||[])])];
+  if(JSON.stringify(fl)!==JSON.stringify(prof.settings.folders)){prof.settings.folders=fl;changed=true}
+  if(srv.lock&&!prof.lock){prof.lock=srv.lock;changed=true}
+  else if(srv.lock&&prof.lock&&srv.lock.salt!==prof.lock.salt){prof.noSecretSync=true;changed=true}
+  else if(prof.noSecretSync&&(!srv.lock||srv.lock.salt===prof.lock?.salt)){delete prof.noSecretSync;changed=true}
+  if(changed)saveProfiles();
+  const mine={folders:prof.settings.folders,lock:prof.noSecretSync?(srv.lock||null):prof.lock};
+  if(JSON.stringify(mine)!==JSON.stringify({folders:srv.folders,lock:srv.lock||null})){
+    await sbReq('/rest/v1/memo_profile?on_conflict=user_id',tok,{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{user_id:uidv,data:mine}])});
+  }
+  if(prof===P&&changed&&!$('#editor').hidden===false)paintSync();
+}
+async function sync(manual){
+  if(!P||!P.auth){return}
+  if(syncing){syncAgain=true;return}
+  const prof=P;syncing=true;paintSync('run');let ok=false,pulled=0;
+  try{
+    if(!navigator.onLine)throw new Error('offline');
+    const tok=await getToken(prof);if(!tok)throw new Error(prof.auth.bad?'다시 로그인이 필요해요':'offline');
+    const uidv=prof.auth.uid;
+    await syncProfile(prof,tok);
+    // 1) 서버 변경 가져오기
+    let last=prof.sync?.last||0;
+    for(let guard=0;guard<40;guard++){
+      const rr=await sbReq('/rest/v1/memo_notes?select=id,upd,data,deleted,srv&srv=gt.'+last+'&order=srv.asc&limit=100',tok);const rows=await rr.json();
+      if(P!==prof)throw new Error('switched');
+      for(const row of rows){
+        last=Math.max(last,row.srv);
+        const d=getDirty(prof);
+        if(row.deleted){const l=await rawGet(row.id);if(l){await rawDel(row.id);pulled++}if(d[row.id]){delete d[row.id];setDirty(prof,d)}continue}
+        const data=row.data||{};if(data.kind==='secret'&&prof.noSecretSync)continue;
+        const local=await rawGet(row.id);
+        if(local&&local.upd>=row.upd)continue;
+        const files=[];
+        for(const f of (data.files||[])){
+          const old=local&&(local.files||[]).find(x=>x.path===f.path&&x.blob);
+          if(old){files.push(old);continue}
+          try{files.push({name:f.name,type:f.type,path:f.path,blob:await downloadFile(tok,f.path)})}catch(e){}
+        }
+        await rawPut(norm({...data,id:row.id,upd:row.upd,files}));pulled++;
+        if(d[row.id]){delete d[row.id];setDirty(prof,d)}
+      }
+      if(rows.length<100)break;
+    }
+    // 2) 내 변경 올리기
+    const dirty=getDirty(prof);const ids=Object.keys(dirty);const out=[];
+    for(const id of ids){
+      const m=dirty[id];
+      if(m.op==='del'){out.push({row:{user_id:uidv,id,upd:Date.now(),data:null,deleted:true},id,t:m.t});continue}
+      const it=await rawGet(id);
+      if(!it){out.push({row:{user_id:uidv,id,upd:Date.now(),data:null,deleted:true},id,t:m.t});continue}
+      if(it.kind==='secret'&&prof.noSecretSync){out.push({skip:true,id,t:m.t});continue}
+      let changedF=false;const meta=[];
+      for(const f of it.files||[]){
+        if(!f.path){if(f.blob.size>9.5*1024*1024){toast('용량이 큰 첨부 하나는 동기화에서 빠졌어요');continue}f.path=await uploadFile(tok,uidv,id,f);changedF=true}
+        meta.push({name:f.name,type:f.type,path:f.path});
+      }
+      if(changedF)await rawPut(it);
+      const data={...it,files:meta};
+      out.push({row:{user_id:uidv,id,upd:it.upd,data,deleted:false},id,t:m.t});
+    }
+    for(let i=0;i<out.length;i+=20){
+      const batch=out.slice(i,i+20);const rows=batch.filter(x=>x.row).map(x=>x.row);
+      if(rows.length)await sbReq('/rest/v1/memo_notes?on_conflict=user_id,id',tok,{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)});
+      const cur=getDirty(prof);batch.forEach(x=>{if(cur[x.id]&&cur[x.id].t===x.t)delete cur[x.id]});setDirty(prof,cur);
+    }
+    prof.sync={last,at:Date.now()};saveProfiles();ok=true;
+  }catch(e){
+    if(e.message!=='switched'&&e.message!=='offline'){console.error('sync',e.message);if(manual)toast(/인터넷|다시 로그인/.test(e.message)?e.message:'동기화하지 못했어요. 잠시 후 다시 시도할게요')}
+    else if(manual&&e.message==='offline')toast('인터넷이 연결되면 동기화돼요');
+  }finally{
+    syncing=false;if(P===prof){paintSync(ok?'':'err');if(ok&&pulled){await load();checkReminders()}if(manual&&ok)toast(pulled?pulled+'개를 받아왔어요':'동기화했어요')}
+    if(syncAgain){syncAgain=false;schedSync(800)}
+  }
+}
+setInterval(()=>{if(P&&P.auth&&!document.hidden)sync()},60000);
+addEventListener('online',()=>{if(P&&P.auth)sync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P&&P.auth)schedSync(300)});
+
+/* ---- 로그인 · 가입 화면 ---- */
+function welcomeDialog(){
+  const d=openDlg(`<h3>빠른 메모에 오신 걸 환영해요</h3><p class="d">가족마다 자기 아이디로 로그인하면 폰, PC 어디서든 내 메모가 그대로 보여요. 다른 사람 메모는 보이지 않아요.</p>
+   <button class="opt pri" id="w1" type="button">로그인</button>
+   <button class="opt" id="w2" type="button">처음이에요 · 내 아이디 만들기</button>
+   <button class="opt ctr" id="w3" type="button">로그인 없이 이 기기에서만 쓰기</button>`);
+  d.oncancel=e=>e.preventDefault();
+  d.querySelector('#w1').onclick=()=>authDialog({mode:'login',first:true});
+  d.querySelector('#w2').onclick=()=>authDialog({mode:'signup',first:true});
+  d.querySelector('#w3').onclick=()=>newProfileDialog(true);
+}
+function newProfileChoice(first){
+  const d=openDlg(`<h3>새 프로필</h3><p class="d">어떤 방식으로 쓸까요?</p>
+   <button class="opt pri" id="c1" type="button">☁️ 아이디로 로그인 · 가입<small style="color:inherit;opacity:.75">다른 기기와 메모가 동기화돼요</small></button>
+   <button class="opt" id="c2" type="button">📱 이 기기 전용 프로필<small>로그인 없이 이 폰에만 저장</small></button>
+   <button class="opt ctr" id="c3" type="button">뒤로</button>`);
+  d.querySelector('#c1').onclick=()=>authDialog({mode:'login',first});
+  d.querySelector('#c2').onclick=()=>newProfileDialog(first);
+  d.querySelector('#c3').onclick=()=>first?welcomeDialog():openProfilePicker();
+}
+function authDialog(opts){
+  let mode=opts.mode||'login',fs=1,un=opts.relogin&&P?.auth?P.auth.username:'',busyNow=false;
+  const draw=()=>{
+    const su=mode==='signup';
+    const d=openDlg(`<h3>${opts.relogin?'다시 로그인':su?'내 아이디 만들기':'로그인'}</h3>
+     <p class="d">${su?'이메일 없이 아이디와 비밀번호만 쓰면 돼요.':'가족이 만든 내 아이디로 들어오세요.'}</p>
+     <input class="txt" id="au" placeholder="아이디 (영문 소문자·숫자 4~20자)" autocomplete="username" autocapitalize="off" value="${esc(un)}" ${opts.relogin?'readonly':''}>
+     <input class="txt" id="ap" type="password" placeholder="비밀번호 (영문+숫자 8자 이상)" autocomplete="${su?'new-password':'current-password'}">
+     ${su?'<input class="txt" id="ap2" type="password" placeholder="비밀번호 한 번 더" autocomplete="new-password"><div class="sec">글자 크기</div><div class="sz" id="asz">'+FS.map((f,i)=>'<button type="button" data-i="'+i+'" class="'+(i===fs?'on':'')+'">'+f.n+'</button>').join('')+'</div><p class="hint">비밀번호를 잊으면 직접 찾을 수 없어요. 가족과 따로 적어 두세요.</p>':''}
+     <div id="aerr" class="hint" style="color:#C0301A" hidden></div>
+     <button class="opt pri" id="aok" type="button">${su?'가입하고 시작':'로그인'}</button>
+     ${opts.relogin?'':'<button class="opt" id="asw" type="button">'+(su?'이미 아이디가 있어요':'아이디가 없어요 · 만들기')+'</button>'}
+     <button class="opt ctr" id="acl" type="button">${opts.first?'뒤로':'닫기'}</button>`);
+    const err=m=>{const e=d.querySelector('#aerr');e.hidden=!m;e.textContent=m||''};
+    d.querySelectorAll('#asz button').forEach(b=>b.onclick=()=>{un=d.querySelector('#au').value;fs=+b.dataset.i;draw()});
+    const sw=d.querySelector('#asw');if(sw)sw.onclick=()=>{un=d.querySelector('#au').value;mode=su?'login':'signup';draw()};
+    d.querySelector('#acl').onclick=()=>{if(opts.first)welcomeDialog();else d.close()};
+    const go=async()=>{
+      if(busyNow)return;
+      const u=d.querySelector('#au').value.trim().toLowerCase(),p=d.querySelector('#ap').value;
+      if(!/^[a-z0-9_]{4,20}$/.test(u))return err('아이디는 영문 소문자, 숫자, 밑줄(_) 4~20자로 써 주세요');
+      if(!p)return err('비밀번호를 입력해 주세요');
+      if(su){if(p!==d.querySelector('#ap2').value)return err('두 비밀번호가 달라요')}
+      busyNow=true;err('');const btn=d.querySelector('#aok');btn.disabled=true;btn.textContent='잠시만요…';
+      try{
+        if(su)await doSignup(u,p);
+        const auth=await doLogin(u,p);
+        d.close();await attachAccount(auth,fs,opts);
+      }catch(e){busyNow=false;btn.disabled=false;btn.textContent=su?'가입하고 시작':'로그인';err(e.message)}
+    };
+    d.querySelector('#aok').onclick=go;
+    d.querySelector('#ap').addEventListener('keydown',e=>{if(e.key==='Enter'&&!su)go()});
+    setTimeout(()=>d.querySelector(un?'#ap':'#au').focus(),60);
+  };
+  draw();
+}
+async function attachAccount(auth,fs,opts){
+  let p=profiles.find(x=>x.auth&&x.auth.uid===auth.uid);
+  if(p){p.auth=auth;saveProfiles();await useProfile(p.id);toast(auth.username+' 로그인했어요');return}
+  if(opts.link&&P&&!P.auth){
+    P.auth=auth;P.sync={last:0};
+    const all=await dbAll();const dd={};all.forEach(i=>dd[i.id]={op:'put',t:Date.now()+Math.random()});setDirty(P,dd);
+    saveProfiles();paintSync('run');toast('로그인했어요. 이 기기의 메모를 올려요');schedSync(200);return;
+  }
+  p={id:uid(),name:auth.username,color:COLORS[profiles.length%COLORS.length],settings:{fs:fs??1,theme:'auto',folders:DEF_FOLDERS.slice(),ai:false},lock:null,lockApp:false,created:Date.now(),auth,sync:{last:0}};
+  profiles.push(p);saveProfiles();
+  await useProfile(p.id);toast(auth.username+' 계정으로 시작해요');
+}
+function changePwDialog(){
+  const d=openDlg(`<h3>비밀번호 바꾸기</h3><input class="txt" id="np1" type="password" placeholder="새 비밀번호 (영문+숫자 8자 이상)" autocomplete="new-password"><input class="txt" id="np2" type="password" placeholder="한 번 더" autocomplete="new-password"><div id="perr2" class="hint" style="color:#C0301A" hidden></div><button class="opt pri" id="pk" type="button">바꾸기</button><button class="opt ctr" id="pc2" type="button">취소</button>`);
+  d.querySelector('#pc2').onclick=()=>d.close();
+  d.querySelector('#pk').onclick=async()=>{
+    const a=d.querySelector('#np1').value,b=d.querySelector('#np2').value,e=d.querySelector('#perr2');const fail=m=>{e.hidden=false;e.textContent=m};
+    if(a.length<8||!/[A-Za-z]/.test(a)||!/\d/.test(a))return fail('영문과 숫자를 섞어 8자 이상으로 써 주세요');if(a!==b)return fail('두 비밀번호가 달라요');
+    const tok=await getToken(P);if(!tok)return fail('다시 로그인해 주세요');
+    try{await sbReq('/auth/v1/user',tok,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:a})});d.close();toast('비밀번호를 바꿨어요')}catch(er){fail('바꾸지 못했어요. 지금 비밀번호와 다르게 써 주세요')}
+  };
+}
+
 /* ================= 시작 · 공유받기 · 바로가기 ================= */
 function runPending(){const a=pendingAct;pendingAct=null;if(!a)return;if(a.type==='new')openEditor(null);else if(a.type==='mic')openEditor(null,{record:true});else if(a.type==='share')openEditor(null,{prefill:a.data})}
 (function readParams(){
@@ -1119,7 +1347,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.service
 (async function init(){
   if(!window.indexedDB){$('#list').innerHTML='<div class="empty"><b>저장소를 쓸 수 없어요</b>비공개 모드를 끄고 다시 열어 주세요.</div>';return}
   applySettings();
-  if(!profiles.length){newProfileDialog(true);return}
+  if(!profiles.length){welcomeDialog();return}
   const cur=GL.get('current',profiles[0].id);
   if(profiles.length>1&&!profiles.find(p=>p.id===cur)){openProfilePicker();return}
   await useProfile(profiles.find(p=>p.id===cur)?cur:profiles[0].id);
