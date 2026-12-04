@@ -553,6 +553,64 @@ html[data-skin=notebook] .authbtn{border-style:dashed}
   .side .iconbtn .ic{width:calc(var(--cu)*1.1);height:calc(var(--cu)*1.1)}
   .side .authbtn{height:calc(var(--cu)*1.7);font-size:calc(var(--cu)*.74);padding:0 calc(var(--cu)*.6)}
 }
+
+/* ===== 가+ 가- 버튼 ===== */
+.meta-row .r .fsb{border:1px solid var(--cl,var(--line))!important;background:var(--card)!important;border-radius:calc(var(--cu)*.6)!important;padding:calc(var(--cu)*.15) calc(var(--cu)*.6)!important;font-size:calc(var(--cu)*.9)!important;font-weight:800;color:var(--ink)}
+/* ===== 쉬운 모드 ===== */
+html[data-easy=on]{--cu:max(18px,min(calc(var(--base)*1.12),25px))}
+html[data-easy=on][data-theme]{--mute:color-mix(in srgb,var(--ink) 82%,var(--card))}
+html[data-easy=on] #fx{display:none!important}
+html[data-easy=on] #bProf,html[data-easy=on] #bSync,html[data-easy=on] #mSel,html[data-easy=on] .afil,html[data-easy=on] .qinfo .ai,html[data-easy=on] .sidelists{display:none!important}
+html[data-easy=on] .chip[data-f=folder],html[data-easy=on] .chip[data-f=secret],html[data-easy=on] .chip[data-f=memo],html[data-easy=on] .chip[data-f=remind]{display:none}
+html[data-easy=on] .badge.fold,html[data-easy=on] .note .tags{display:none}
+html[data-easy=on] .chip{font-size:calc(var(--cu)*1.05);padding:calc(var(--cu)*.55) calc(var(--cu)*1.1)}
+html[data-easy=on] .search input{font-size:calc(var(--cu)*1.1);padding-top:calc(var(--cu)*.8);padding-bottom:calc(var(--cu)*.8)}
+html[data-easy=on] .note{padding:calc(var(--cu)*1) calc(var(--cu)*1.1)}
+html[data-easy=on] .note .title{font-size:calc(var(--cu)*1.15)}
+html[data-easy=on] .mini.s,html[data-easy=on] .mini.rc{display:none}
+html[data-easy=on] .mini{opacity:1;display:inline-flex;align-items:center;gap:.4em;font-size:calc(var(--cu)*.95);font-weight:800;border:2px solid var(--cl,var(--line));border-radius:999px;padding:calc(var(--cu)*.4) calc(var(--cu)*.9);background:var(--card);white-space:nowrap}
+html[data-easy=on] .mini .ic{width:calc(var(--cu)*1.1);height:calc(var(--cu)*1.1)}
+html[data-easy=on] .mini.h2::after{content:'보내기'}
+html[data-easy=on] .mini.dl::after{content:'지우기'}
+html[data-easy=on] .mini.rs::after{content:'되살리기'}
+html[data-easy=on] .mini.pg::after{content:'완전 삭제'}
+html[data-easy=on] .mini.dl{color:#C0301A;margin-left:calc(var(--cu)*.7)}
+html[data-easy=on] .note .foot{gap:calc(var(--cu)*.5)}
+html[data-easy=on] .fab .add{font-size:calc(var(--cu)*1.2);padding:calc(var(--cu)*1.1) calc(var(--cu)*1.6)}
+html[data-easy=on] .fab .mic{width:auto;display:flex;align-items:center;gap:.4em;padding:0 calc(var(--cu)*1.2);height:calc(var(--cu)*3.5)}
+html[data-easy=on] .fab .mic::after{content:'말하기';font-size:calc(var(--cu)*1.05);font-weight:800}
+@media (min-width:1024px){html[data-easy=on] .fab .mic{height:calc(var(--cu)*2.9)}}
+html[data-easy=on] #eStar,html[data-easy=on] #ePin,html[data-easy=on] #eAI{display:none}
+html[data-easy=on] .eh .tbtn{display:inline-flex;align-items:center;gap:.35em}
+html[data-easy=on] .eh .tbtn.back .m::after{content:' 뒤로';font-size:calc(var(--cu)*.9);font-weight:800}
+html[data-easy=on] #eSend::after{content:'보내기';font-size:calc(var(--cu)*.85);font-weight:800}
+html[data-easy=on] .eh .tbtn.pri{font-size:calc(var(--cu)*1.1);padding:0 calc(var(--cu)*1)}
+html[data-easy=on] #kseg [data-k=secret],html[data-easy=on] #tplrow,html[data-easy=on] #related,html[data-easy=on] #fRow,html[data-easy=on] #tRow,html[data-easy=on] #locRow{display:none}
+html[data-easy=on] .etools #bOcr,html[data-easy=on] .etools #bPaste{display:none}
+html[data-easy=on] .etools button{font-size:calc(var(--cu)*.9)}
+html[data-easy=on] .etools button span{width:calc(var(--cu)*3.2);height:calc(var(--cu)*3.2)}
+html[data-easy=on] .selbar button{font-size:calc(var(--cu)*1)}
+html[data-easy=on] .opt{font-size:calc(var(--cu)*1.05);padding-top:calc(var(--cu)*.9);padding-bottom:calc(var(--cu)*.9)}
+html[data-easy=on] .eb{font-size:1.05em}
+
+@media (max-width:1023px){
+  html[data-easy=on] .chips{flex-wrap:wrap;overflow:visible;row-gap:calc(var(--cu)*.4)}
+  html[data-easy=on] .fab{left:calc(var(--cu)*.9);right:calc(var(--cu)*.9);gap:calc(var(--cu)*.5)}
+  html[data-easy=on] .fab .mic,html[data-easy=on] .fab .add{flex:1 1 0;justify-content:center;white-space:nowrap;padding-left:calc(var(--cu)*.5);padding-right:calc(var(--cu)*.5)}
+  html[data-easy=on] .fab .mic::after{content:'말하기'}
+}
+html[data-easy=on] .note .foot>span:first-child{flex:1 1 100%}
+html[data-easy=on] .note .foot .sp{display:none}
+html[data-easy=on] .note .foot .mini{flex:1 1 40%;justify-content:center}
+html[data-easy=on] .note .foot .mini.dl{margin-left:0}
+html[data-easy=on] .fab .mic{white-space:nowrap}
+
+html[data-easy=on] .seg button{font-size:calc(var(--cu)*1.1)}
+html[data-easy=on] .drow>label{font-size:calc(var(--cu)*1)}
+@media (max-width:1023px){html[data-easy=on] .app{padding-bottom:calc(var(--cu)*6.5 + env(safe-area-inset-bottom))}}
+#toast{width:max-content;max-width:min(92vw,28rem)}
+#toast span{overflow-wrap:break-word}
+@media (max-width:1023px){html[data-easy=on] #toast{bottom:calc(var(--cu)*7 + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
@@ -615,8 +673,8 @@ html[data-skin=notebook] .authbtn{border-style:dashed}
     <div class="rec" id="recbar" hidden><i class="dot"></i><b id="rt">0:00</b><span class="live" id="live">듣고 있어요…</span></div>
     <div class="banner" id="whenBan" hidden></div>
     <div class="details" id="details">
-      <div class="drow"><label for="eFolder"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>폴더</label><select id="eFolder"></select></div>
-      <div class="drow"><label for="tagIn"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg>태그</label><div class="tagbox" id="tagbox"></div></div>
+      <div class="drow" id="fRow"><label for="eFolder"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>폴더</label><select id="eFolder"></select></div>
+      <div class="drow" id="tRow"><label for="tagIn"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg>태그</label><div class="tagbox" id="tagbox"></div></div>
       <div class="drow" id="locRow"><label><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>동기화</label><button class="rbtn" id="eLocal" type="button">동기화됨</button></div>
       <div class="drow" id="remRow"><label><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>알림</label><button class="rbtn" id="eRem" type="button">알림 없음</button></div>
     </div>
@@ -659,7 +717,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const AI_URL='https://study-quiz-app-peach.vercel.app/api/memo-ai';
 let toastT=null;
-function toast(m,act){const t=$('#toast');t.innerHTML='<span>'+esc(m)+'</span>'+(act?'<button type="button">'+esc(act.label)+'</button>':'');if(act)t.querySelector('button').onclick=()=>{act.fn();t.classList.remove('on')};t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),act?6000:2400)}
+function toast(m,act){const t=$('#toast');t.innerHTML='<span>'+esc(m)+'</span>'+(act?'<button type="button">'+esc(act.label)+'</button>':'');if(act)t.querySelector('button').onclick=()=>{act.fn();t.classList.remove('on')};t.classList.add('on');clearTimeout(toastT);const ez=document.documentElement.dataset.easy==='on';toastT=setTimeout(()=>t.classList.remove('on'),act?(ez?12000:8000):(ez?7000:4000))}
+const easyOn=()=>!!(P&&P.settings&&P.settings.easy);
+function fsStep(d){const s=P.settings,cur=s.fs??1,i=Math.max(0,Math.min(FS.length-1,cur+d));if(i===cur){toast(d>0?'가장 큰 글자예요':'가장 작은 글자예요');return}s.fs=i;saveProfiles();applySettings();toast('글자 크기: '+FS[i].n)}
+function fontPickDlg(){const o=[2,3,4,5];const d=openDlg('<h3>글자 크기를 골라 주세요</h3><p class="d">잘 보이는 크기를 눌러 주세요. 나중에 위쪽 가+ 가- 버튼으로 바꿀 수 있어요.</p>'+o.map(i=>'<button class="opt ctr" type="button" data-i="'+i+'"><span style="font-size:'+FS[i].px+'px;font-weight:800;display:block;line-height:1.35">가나다라 123</span><small>'+FS[i].n+'</small></button>').join('')+'<button class="opt ctr" id="fpx" type="button">이대로 쓸게요</button>');d.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{P.settings.fs=+b.dataset.i;saveProfiles();applySettings();toast('글자 크기를 바꿨어요')});d.querySelector('#fpx').onclick=()=>d.close()}
 function openDlg(html){const d=$('#dlg');d.oncancel=null;d.innerHTML=html;if(!d.open)d.showModal();d.scrollTop=0;return d}
 function busy(t){$('#busyt').textContent=t||'처리 중…';$('#busy').hidden=false}
 function unbusy(){$('#busy').hidden=true}
@@ -686,7 +747,7 @@ function applyFx(skin,on){
   if(cfg[0]==='star')h+='<b></b>';
   box.innerHTML=h;
 }
-const FS=[{n:'작게',px:14},{n:'보통',px:16},{n:'크게',px:19},{n:'더 크게',px:22},{n:'가장 크게',px:26}];
+const FS=[{n:'작게',px:14},{n:'보통',px:16},{n:'크게',px:19},{n:'더 크게',px:22},{n:'가장 크게',px:26},{n:'아주 크게',px:30},{n:'최대',px:34}];
 const COLORS=['#F5A300','#E8452C','#1F9D63','#3B7DDD','#8A4FD6','#E0559A'];
 const DEF_FOLDERS=['업무','일상','여행','아이디어','쇼핑','공부'];
 const GL={get(k,d){try{const v=localStorage.getItem('qm_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('qm_'+k,JSON.stringify(v))}catch(e){}}};
@@ -695,8 +756,8 @@ function applySettings(){
   const s=P?.settings||{fs:1,theme:'auto'};
   document.documentElement.style.setProperty('--base',FS[s.fs??1].px+'px');
   const sk0=SKINS.find(k=>k[0]===s.skin);const dark=!!(sk0&&sk0[2])||s.theme==='dark'||(s.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
-  const R=document.documentElement;R.dataset.theme=dark?'dark':'light';
-  const skin=SKINS.some(k=>k[0]===s.skin)?s.skin:'amber';R.dataset.skin=skin;loadFont(skin);applyFx(skin,s.fx!==false);
+  const R=document.documentElement;R.dataset.theme=dark?'dark':'light';R.dataset.easy=s.easy?'on':'off';
+  const skin=SKINS.some(k=>k[0]===s.skin)?s.skin:'amber';R.dataset.skin=skin;loadFont(skin);applyFx(skin,s.fx!==false&&!s.easy);
   ['--main','--main-ink','--soft','--soft-ink','--tagc','--rec1','--rec2','--rec-ink','--addbg','--chipon'].forEach(k=>R.style.removeProperty(k));
   const acc=/^#[0-9a-f]{6}$/i.test(s.accent||'')?s.accent:null;
   if(acc){
@@ -935,7 +996,8 @@ function render(){
   const {list,info}=visible(),q=query.trim();
   const left=items.filter(i=>!i.del&&i.kind==='todo'&&(i.items||[]).some(x=>!x.done)).length;
   $('#cnt').textContent=(q||aiIds?'검색 결과 ':'')+list.length+'개'+(filter==='all'&&left&&!q?' · 미완료 할 일 '+left:'');
-  $('#mr').innerHTML=(filter==='trash'?(list.length?'<button type="button" id="mEmpty">휴지통 비우기</button>':''):(list.length&&!selecting?'<button type="button" id="mSel">선택</button>':''));
+  $('#mr').innerHTML='<button type="button" id="fsDn" aria-label="글자 작게" class="fsb">가-</button><button type="button" id="fsUp" aria-label="글자 크게" class="fsb">가+</button>'+(filter==='trash'?(list.length?'<button type="button" id="mEmpty">휴지통 비우기</button>':''):(list.length&&!selecting?'<button type="button" id="mSel">선택</button>':''));
+  $('#fsDn').onclick=()=>fsStep(-1);$('#fsUp').onclick=()=>fsStep(1);
   const mE=$('#mEmpty');if(mE)mE.onclick=async()=>{if(await confirmDlg('휴지통을 비울까요?','지운 메모가 완전히 사라지고 되돌릴 수 없어요.','비우기','취소')){for(const i of list)await dbDel(i.id);await load();toast('휴지통을 비웠어요')}};
   const mS=$('#mSel');if(mS)mS.onclick=()=>{selecting=true;sel.clear();render()};
   // 검색 해석 · AI 버튼
@@ -984,7 +1046,7 @@ function render(){
     on('.s',async()=>{it.star=!it.star;await dbPut(it);await load()});
     on('.rc',async()=>{it.remind=null;it.fired=false;await dbPut(it);await load();toast('알림을 껐어요')});
     on('.h2',()=>shareItem(it));
-    on('.dl',async()=>{if(E&&E.id===it.id)dropEditor();it.del=Date.now();await dbPut(it);await load();toast('휴지통으로 옮겼어요',{label:'되돌리기',fn:async()=>{it.del=null;await dbPut(it);await load()}})});
+    on('.dl',async()=>{if(easyOn()&&!(await confirmDlg('이 메모를 지울까요?','휴지통으로 옮겨요. 나중에 다시 살릴 수 있어요.','지우기','그만두기')))return;if(E&&E.id===it.id)dropEditor();it.del=Date.now();await dbPut(it);await load();toast('휴지통으로 옮겼어요',{label:'되돌리기',fn:async()=>{it.del=null;await dbPut(it);await load()}})});
     on('.rs',async()=>{it.del=null;await dbPut(it);await load();toast('복원했어요')});
     on('.pg',async()=>{if(await confirmDlg('완전히 삭제할까요?','되돌릴 수 없어요.','삭제','취소')){await dbDel(it.id);await load()}});
     box.appendChild(n);
@@ -1071,7 +1133,7 @@ const TPL=[
 const md=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()};
 const isDesk=()=>matchMedia('(min-width:1024px)').matches;
 let E=null,editorDirty=false,eurls=[],autoT=null,assistT=null,saving=false;
-const APP_VER='v22';
+const APP_VER='v23';
 let histEd=false,skipPop=0;
 function histPush(){if(!isDesk()&&!histEd){try{history.pushState({qm:1},'');histEd=true}catch(e){}}}
 function histPop(){if(histEd){histEd=false;skipPop++;try{history.back()}catch(e){skipPop--}}}
@@ -1543,9 +1605,13 @@ setInterval(checkReminders,20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminders()});
 
 /* ================= 설정 ================= */
+let advShown=false;
 function openSettings(){
   const s=P.settings;
   const d=openDlg(`<h3>설정 · ${esc(P.name)}</h3>
+   <div class="sec">쉬운 모드</div>
+   <label class="opt" style="display:flex;gap:.6rem;align-items:center"><input type="checkbox" id="easyon" ${s.easy?'checked':''} style="width:1.3rem;height:1.3rem"> 쉬운 모드 켜기</label>
+   <p class="hint">켜면 버튼에 글자가 붙고, 자주 쓰는 기능만 크게 보여요. 폴더·태그·AI 같은 기능은 숨겨요. 언제든 끌 수 있어요.</p>
    <div class="sec">글자 크기</div><div class="sz" id="szs">${FS.map((f,i)=>`<button type="button" data-i="${i}" class="${i===(s.fs??1)?'on':''}">${f.n}</button>`).join('')}</div>
    <div class="prev" id="prev">이 정도 크기로 보여요.<br><b>가나다라마바사 12345</b></div>
    <div class="sec">화면</div><div class="sz" id="ths">${[['auto','자동'],['light','밝게'],['dark','어둡게']].map(([v,n])=>`<button type="button" data-t="${v}" class="${s.theme===v?'on':''}">${n}</button>`).join('')}</div>
@@ -1577,6 +1643,9 @@ function openSettings(){
    <button class="opt danger" id="del" type="button"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>이 프로필 지우기</button>
    <button class="opt ctr" id="cl" type="button">닫기</button>`);
   const apply=()=>{saveProfiles();applySettings()};
+  d.querySelector('#easyon').onchange=e=>{s.easy=e.target.checked;if(s.easy&&(s.fs??1)<3)s.fs=3;advShown=false;apply();if(s.easy){d.close();toast('쉬운 모드를 켰어요');fontPickDlg()}else{openSettings()}};
+  d.addEventListener('close',()=>{advShown=false},{once:true});
+  if(s.easy&&!advShown){let cur='';[...d.children].forEach(c=>{if(c.classList.contains('sec'))cur=c.textContent.trim();if(c.id==='cl'||c.tagName==='H3')return;if(!['쉬운 모드','글자 크기','화면','계정','알림'].includes(cur))c.style.display='none'});const cl=d.querySelector('#cl');if(cl)cl.insertAdjacentHTML('beforebegin','<button class="opt" id="advbtn" type="button">고급 설정 모두 보기</button>');const ab=d.querySelector('#advbtn');if(ab)ab.onclick=()=>{advShown=true;openSettings()}}
   d.querySelectorAll('#szs button').forEach(b=>b.onclick=()=>{s.fs=+b.dataset.i;apply();d.querySelectorAll('#szs button').forEach(x=>x.classList.toggle('on',x===b))});
   d.querySelectorAll('#ths button').forEach(b=>b.onclick=()=>{s.theme=b.dataset.t;apply();d.querySelectorAll('#ths button').forEach(x=>x.classList.toggle('on',x===b))});
   const sksOff=()=>d.querySelectorAll('#sks button').forEach(x=>x.classList.toggle('on',!s.accent&&(s.skin||'amber')===x.dataset.s));
