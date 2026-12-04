@@ -23,6 +23,7 @@ button{cursor:pointer}
 .top h1{margin:0;font-size:1.6rem;letter-spacing:-.04em;flex:1}
 .top h1 b{color:var(--main)}
 #bSync[hidden]{display:none}
+#eDone{position:relative}#eDone.unsaved::after{content:"";position:absolute;top:calc(var(--cu)*.2);right:calc(var(--cu)*.2);width:calc(var(--cu)*.55);height:calc(var(--cu)*.55);border-radius:50%;background:#fff;border:2px solid #E8452C;box-sizing:border-box}
 #bSync.err{border-color:#E8452C;color:#E8452C}
 #bSync.spin{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -767,7 +768,7 @@ const dbAll=()=>new Promise((res,rej)=>{const r=store('readonly').getAll();r.ons
 const rawPut=v=>new Promise((res,rej)=>{const r=store('readwrite').put(v);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
 const rawDel=id=>new Promise((res,rej)=>{const r=store('readwrite').delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
 const rawGet=id=>new Promise((res,rej)=>{const r=store('readonly').get(id);r.onsuccess=()=>res(r.result?norm(r.result):null);r.onerror=()=>rej(r.error)});
-const dbPut=async v=>{await rawPut(v);if(P&&P.auth){markDirty(v.id,v.local?'del':'put');schedSync(1500)}};
+const dbPut=async v=>{v.sv=Date.now();await rawPut(v);if(P&&P.auth){markDirty(v.id,v.local?'del':'put');schedSync(1500)}};
 const dbDel=async id=>{await rawDel(id);if(P&&P.auth){markDirty(id,'del');schedSync(1500)}};
 function inits(n){return (String(n).trim()[0]||'?').toUpperCase()}
 async function readOldV1(){
@@ -1084,7 +1085,7 @@ async function openEditor(it,opts={}){
     if(!e.items||!e.items.length)e.items=[{t:'',done:false}];
     if(it.kind!=='secret'){e.orig={ts:it.upd,title:it.title,body:it.body,items:JSON.parse(JSON.stringify(it.items||[]))};e.origSig=sigOf(e)}
   }else{e=blank(opts.kind);if(opts.prefill){e.title=opts.prefill.title||'';e.body=opts.prefill.text||''}}
-  E=e;editorDirty=!!opts.prefill;
+  E=e;editorDirty=!!opts.prefill;paintUnsaved();
   $('#editor').hidden=false;document.body.style.overflow='hidden';
   $('#eTitle').value=E.title||'';paintKind();renderAtt();paintHead();paintDetails();assist();
   if(!it&&!opts.prefill)setTimeout(()=>$('#eTitle').focus(),80);
@@ -1112,7 +1113,8 @@ addEventListener('resize',()=>{if(isDesk()&&(colW.side||colW.list)){const c=curC
 function markActive(){document.querySelectorAll('#list .note').forEach(n=>n.classList.toggle('act',!!(E&&E.id&&n.dataset.id===E.id)))}
 function dropEditor(){if(!E)return;clearTimeout(autoT);if(rec)stopRec();$('#editor').hidden=true;document.body.style.overflow='';eurls.forEach(u=>URL.revokeObjectURL(u));eurls=[];E=null;editorDirty=false}
 function paintHead(){const s=$('#eStar');s.innerHTML=E.star?IC('starfill'):IC('star');s.classList.toggle('on',!!E.star);$('#ePin').classList.toggle('on',!!E.pin);$('#eAI').style.display=E.kind==='secret'?'none':''}
-function dirty(){editorDirty=true;if(!E)return;if(E.kind!=='secret'){clearTimeout(autoT);autoT=setTimeout(autosave,1000)}clearTimeout(assistT);assistT=setTimeout(assist,500)}
+function dirty(){editorDirty=true;if(!E)return;paintUnsaved();clearTimeout(assistT);assistT=setTimeout(assist,500)}
+function paintUnsaved(){const b=$('#eDone');if(b)b.classList.toggle('unsaved',!!(E&&editorDirty&&hasContent()))}
 async function autosave(){if(!E||E.kind==='secret'||saving||!hasContent())return;try{await persist(true)}catch(e){}}
 function curText(){return !E?'':E.kind==='memo'?E.body:E.kind==='todo'?E.items.map(x=>x.t).filter(Boolean).join('\n'):''}
 function assist(){
@@ -1197,7 +1199,7 @@ function paintKind(){
      <div class="fld"><label>비밀번호</label><div class="in"><input id="sPw" type="password" value="${esc(E.sec.pw)}" autocomplete="new-password" autocapitalize="off"><button class="sm" id="eye" type="button">보기</button><button class="sm" id="cP" type="button">복사</button></div></div>
      <button class="addrow" id="gen" type="button"><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg>안전한 비밀번호 만들기</button>
      <div class="fld"><label>메모</label><div class="in"><input id="sNote" value="${esc(E.sec.note)}" placeholder="질문 답, 힌트 등" autocomplete="off"></div></div>`;
-    ['Site','User','Pw','Note'].forEach(k=>{const el=$('#s'+k);el.oninput=()=>{E.sec[k.toLowerCase()]=el.value;editorDirty=true}});
+    ['Site','User','Pw','Note'].forEach(k=>{const el=$('#s'+k);el.oninput=()=>{E.sec[k.toLowerCase()]=el.value;editorDirty=true;paintUnsaved()}});
     $('#eye').onclick=()=>{const p=$('#sPw');const show=p.type==='password';p.type=show?'text':'password';$('#eye').textContent=show?'숨기기':'보기'};
     const cp=async(v,l)=>{try{await navigator.clipboard.writeText(v);toast(l+' 복사했어요')}catch(e){toast('복사할 수 없어요')}};
     $('#cU').onclick=()=>cp(E.sec.user,'아이디를');$('#cP').onclick=()=>cp(E.sec.pw,'비밀번호를');
@@ -1215,14 +1217,17 @@ $('#kseg').addEventListener('click',async e=>{const b=e.target.closest('button')
 $('#eTitle').addEventListener('input',e=>{E.title=e.target.value;dirty()});
 $('#eStar').onclick=()=>{E.star=!E.star;dirty();paintHead()};
 $('#ePin').onclick=()=>{E.pin=!E.pin;dirty();paintHead();toast(E.pin?'목록 맨 위에 고정해요':'고정을 풀었어요')};
+function unsavedDlg(sec){return new Promise(res=>{const d=openDlg('<h3>저장하지 않고 나갈까요?</h3><p class="d">저장하지 않으면 지금 쓴 내용이 사라져요.'+(sec?' 비밀번호 메모는 저장해야 남아요.':'')+'</p><button class="opt pri" id="us" type="button">저장하고 나가기</button><button class="opt danger" id="ud" type="button">저장 안 함 (내용 버리기)</button><button class="opt ctr" id="uc" type="button">계속 쓰기</button>');let done=false;const f=v=>{if(done)return;done=true;d.close();res(v)};d.querySelector('#us').onclick=()=>f('save');d.querySelector('#ud').onclick=()=>f('discard');d.querySelector('#uc').onclick=()=>f('stay');d.oncancel=()=>f('stay')})}
 async function closeEditor(){
   if(!E)return true;
   if(rec)await stopRecWait();
   clearTimeout(autoT);
-  if(E.kind==='secret'){
-    if(editorDirty&&hasContent()){const ok=await confirmDlg('저장하지 않고 나갈까요?','비밀번호 메모는 저장 버튼을 눌러야 남아요.','나가기','계속 쓰기');if(!ok)return false}
-  }else if(hasContent()&&(editorDirty||!E.id)){await persist(true)}
-  $('#editor').hidden=true;document.body.style.overflow='';eurls.forEach(u=>URL.revokeObjectURL(u));eurls=[];E=null;editorDirty=false;markActive();return true;
+  if(hasContent()&&(editorDirty||!E.id)){
+    const ch=await unsavedDlg(E.kind==='secret');
+    if(ch==='stay')return false;
+    if(ch==='save'){const r=await persist(true);if(!r)return false}
+  }
+  $('#editor').hidden=true;document.body.style.overflow='';eurls.forEach(u=>URL.revokeObjectURL(u));eurls=[];E=null;editorDirty=false;paintUnsaved();markActive();return true;
 }
 $('#eBack').onclick=()=>closeEditor();
 function hasContent(){
@@ -1242,7 +1247,7 @@ async function persist(quiet){
     if(E.kind!=='secret'&&E.id&&E.orig&&!E.histDone&&sigOf(E)!==E.origSig){E.hist=[E.orig,...(E.hist||[]).filter(h=>h.ts!==E.orig.ts)].slice(0,15);E.histDone=true}
     const r={id:E.id||uid(),kind:E.kind,title:E.title.trim(),body:E.kind==='memo'?E.body:'',items:E.kind==='todo'?E.items.filter(x=>x.t.trim()):[],star:!!E.star,pin:!!E.pin,local:!!E.local,folder:E.folder||'',tags:E.tags.slice(),del:null,remind:E.kind==='secret'?null:E.remind,repeat:E.repeat||'none',fired:!!E.fired,hist:E.kind==='secret'?[]:(E.hist||[]),ts:E.ts||now,upd:now,files:E.files.slice()};
     if(E.kind==='secret'){if(!sessionKey&&!(await ensureUnlocked()))return null;r.sec=await encObj(sessionKey,E.sec)}
-    await dbPut(r);E.id=r.id;E.ts=r.ts;editorDirty=false;await load();return r;
+    await dbPut(r);E.id=r.id;E.ts=r.ts;editorDirty=false;paintUnsaved();await load();return r;
   }finally{saving=false}
 }
 $('#eDone').onclick=async()=>{const r=await persist();if(r){if(isDesk()){toast('저장했어요')}else{await closeEditor();toast('저장했어요')}}};
@@ -1642,6 +1647,8 @@ const getDirty=p=>{try{return JSON.parse(localStorage.getItem(DK(p))||'{}')}catc
 const setDirty=(p,d)=>{try{localStorage.setItem(DK(p),JSON.stringify(d))}catch(e){}};
 function markDirty(id,op){const d=getDirty(P);d[id]={op,t:Date.now()+Math.random()};setDirty(P,d)}
 let syncing=false,syncAgain=false,syncT=null;
+const pullSig=o=>JSON.stringify([o.del||null,!!o.star,!!o.pin,o.folder||'',o.title||'',o.body||'',o.items||[],o.tags||[],o.remind||null]);
+function pullTake(local,row){if(!local)return true;if(local.local)return false;const lv=local.sv||local.upd||0;if(lv>row.upd)return false;if(lv===row.upd&&pullSig(local)===pullSig(row.data||{}))return false;return true}
 function schedSync(ms){clearTimeout(syncT);syncT=setTimeout(()=>sync(),ms||1500)}
 function paintAuth(){const a=$('#bAuth');if(!a)return;if(!P){a.hidden=true;return}a.hidden=false;a.textContent=P.auth?'로그아웃':'로그인';a.classList.toggle('in',!!P.auth);a.title=P.auth?('아이디 '+P.auth.username+' 로그아웃'):'로그인하고 동기화하기'}
 async function doLogout(){if(!(await confirmDlg('로그아웃할까요?','이 기기의 메모는 그대로 남고 동기화만 멈춰요. 다시 로그인하면 이어서 동기화돼요.','로그아웃','취소')))return;rtStop();delete P.auth;delete P.sync;localStorage.removeItem('qm_dirty_'+P.id);saveProfiles();paintSync();toast('로그아웃했어요')}
@@ -1691,7 +1698,7 @@ async function sync(manual){
     const uidv=prof.auth.uid;
     await syncProfile(prof,tok);
     // 1) 서버 변경 가져오기
-    let last=prof.sync?.last||0;
+    let last=(prof.sync&&prof.sync.v===2)?(prof.sync.last||0):0;
     for(let guard=0;guard<40;guard++){
       const rr=await sbReq('/rest/v1/memo_notes?select=id,upd,data,deleted,srv&srv=gt.'+last+'&order=srv.asc&limit=100',tok);const rows=await rr.json();
       if(P!==prof)throw new Error('switched');
@@ -1701,14 +1708,14 @@ async function sync(manual){
         if(row.deleted){const l=await rawGet(row.id);if(l&&!l.local){await rawDel(row.id);pulled++}if(d[row.id]){delete d[row.id];setDirty(prof,d)}continue}
         const data=row.data||{};if(data.kind==='secret'&&prof.noSecretSync)continue;
         const local=await rawGet(row.id);
-        if(local&&(local.local||local.upd>=row.upd))continue;
+        if(!pullTake(local,row))continue;
         const files=[];
         for(const f of (data.files||[])){
           const old=local&&(local.files||[]).find(x=>x.path===f.path&&x.blob);
           if(old){files.push(old);continue}
           try{files.push({name:f.name,type:f.type,path:f.path,blob:await downloadFile(tok,f.path)})}catch(e){}
         }
-        await rawPut(norm({...data,id:row.id,upd:row.upd,files}));pulled++;
+        await rawPut(norm({...data,id:row.id,upd:data.upd||row.upd,sv:row.upd,files}));pulled++;
         if(d[row.id]){delete d[row.id];setDirty(prof,d)}
       }
       if(rows.length<100)break;
@@ -1729,14 +1736,14 @@ async function sync(manual){
       }
       if(changedF)await rawPut(it);
       const data={...it,files:meta};
-      out.push({row:{user_id:uidv,id,upd:it.upd,data,deleted:false},id,t:m.t});
+      out.push({row:{user_id:uidv,id,upd:it.sv||it.upd,data,deleted:false},id,t:m.t});
     }
     for(let i=0;i<out.length;i+=20){
       const batch=out.slice(i,i+20);const rows=batch.filter(x=>x.row).map(x=>x.row);
       if(rows.length)await sbReq('/rest/v1/memo_notes?on_conflict=user_id,id',tok,{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)});
       const cur=getDirty(prof);batch.forEach(x=>{if(cur[x.id]&&cur[x.id].t===x.t)delete cur[x.id]});setDirty(prof,cur);
     }
-    prof.sync={last,at:Date.now()};saveProfiles();ok=true;
+    prof.sync={last,at:Date.now(),v:2};saveProfiles();ok=true;
   }catch(e){
     if(e.message!=='switched'&&e.message!=='offline'){console.error('sync',e.message);if(manual)toast(/인터넷|다시 로그인/.test(e.message)?e.message:'동기화하지 못했어요. 잠시 후 다시 시도할게요')}
     else if(manual&&e.message==='offline')toast('인터넷이 연결되면 동기화돼요');
@@ -1871,7 +1878,7 @@ const ed=$('#editor');
 ed.addEventListener('dragover',e=>{if(E&&[...(e.dataTransfer?.types||[])].includes('Files')){e.preventDefault();ed.classList.add('drag')}});
 ed.addEventListener('dragleave',e=>{if(e.target===ed)ed.classList.remove('drag')});
 ed.addEventListener('drop',async e=>{ed.classList.remove('drag');if(!E)return;const fs=[...(e.dataTransfer?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();await addImages(fs)}});
-addEventListener('beforeunload',()=>{if(E&&E.kind!=='secret'&&editorDirty&&hasContent())autosave()});
+addEventListener('beforeunload',e=>{if(E&&editorDirty&&hasContent()){e.preventDefault();e.returnValue=''}});
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',applySettings);
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').then(r=>{swReg=r}).catch(()=>{})}
 (async function init(){
