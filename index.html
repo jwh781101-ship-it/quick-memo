@@ -278,7 +278,7 @@ html[data-skin=mono][data-theme=dark]{--bg:#0B0B0B;--card:#151515;--ink:#F2F2F2;
 .ocrw::after{content:"";display:inline-block;width:.9em;height:.9em;margin-left:.5em;border:2px solid var(--line);border-top-color:var(--main);border-radius:50%;vertical-align:-.12em;animation:spin .8s linear infinite}
 @media (min-width:1024px){
   body{overflow:hidden}
-  .app{display:grid;grid-template-columns:var(--wside,15.5rem) var(--wlist,25rem) minmax(0,1fr);height:100vh;max-width:none;margin:0;padding:0}
+  .app{display:grid;grid-template-columns:var(--wside,min(calc(var(--cu)*15.5),21vw)) var(--wlist,min(calc(var(--cu)*25),36vw)) minmax(0,1fr);height:100vh;max-width:none;margin:0;padding:0}
   .side{display:flex;flex-direction:column;height:100vh;overflow:auto;padding:1.1rem .8rem;border-right:1px solid var(--line);background:var(--card)}
   .side .top{order:1;margin:0 0 .9rem;gap:.35rem}
   .side .top h1{font-size:1.35rem;white-space:nowrap}
@@ -317,13 +317,13 @@ html[data-skin=mono][data-theme=dark]{--bg:#0B0B0B;--card:#151515;--ink:#F2F2F2;
   .pane-empty .big{font-size:3rem;margin-bottom:.4rem}
   .pane-empty b{color:var(--ink)}
   .pane-empty small{display:block;margin-top:1rem;font-size:.82rem}
-  .selbar{left:var(--wside,15.5rem);right:auto;width:var(--wlist,25rem)}
+  .selbar{left:var(--wside,min(calc(var(--cu)*15.5),21vw));right:auto;width:var(--wlist,min(calc(var(--cu)*25),36vw))}
   .split{display:block;position:fixed;top:0;bottom:0;width:11px;z-index:8;cursor:col-resize;touch-action:none;background:transparent;border:0;padding:0}
   .split::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:3px;border-radius:2px;background:transparent;transition:background .15s}
   .split:focus{outline:none}
   .split:hover::after,.split:focus-visible::after,.split.on::after{background:var(--main)}
-  #sp1{left:calc(var(--wside,15.5rem) - 5px)}
-  #sp2{left:calc(var(--wside,15.5rem) + var(--wlist,25rem) - 5px)}
+  #sp1{left:calc(var(--wside,min(calc(var(--cu)*15.5),21vw)) - 5px)}
+  #sp2{left:calc(var(--wside,min(calc(var(--cu)*15.5),21vw)) + var(--wlist,min(calc(var(--cu)*25),36vw)) - 5px)}
   body.dragging{cursor:col-resize;user-select:none}
   body.dragging *{cursor:col-resize!important}
   #toast{bottom:2rem}
@@ -443,6 +443,84 @@ html[data-skin=space] .top h1,html[data-skin=space] .note .title,html[data-skin=
 #lb{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center;padding:1rem;cursor:zoom-out}
 #lb[hidden]{display:none}
 #lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:.4rem}
+
+/* ===== 글자 크기·줄바꿈 보정: 본문은 글자 크기대로 커지고, 버튼·메뉴 같은 틀은 일정 크기로 유지 ===== */
+:root{--cu:min(var(--base),19px)}
+html{word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
+button,input,select,textarea,.chip,.opt{word-break:keep-all}
+.top{flex-wrap:nowrap;min-width:0}
+.top h1{font-size:calc(var(--cu)*1.6);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:clip;flex:1 1 auto}
+.top .iconbtn,.top .avatar,.iconbtn,.avatar{width:calc(var(--cu)*2.5);height:calc(var(--cu)*2.5);font-size:calc(var(--cu)*1.05);flex:none}
+.iconbtn .ic{width:calc(var(--cu)*1.25);height:calc(var(--cu)*1.25)}
+.search input{font-size:calc(var(--cu)*1);text-overflow:ellipsis}
+.chip{font-size:calc(var(--cu)*.95);white-space:nowrap}
+.meta-row,.meta-row button,.qinfo{font-size:calc(var(--cu)*.88)}
+.fab .add{font-size:calc(var(--cu)*1.1);white-space:nowrap;padding:calc(var(--cu)*1) calc(var(--cu)*1.4)}
+.fab .mic{width:calc(var(--cu)*3.5);height:calc(var(--cu)*3.5)}
+.badge{font-size:calc(var(--cu)*.72)}
+.mini{font-size:calc(var(--cu)*1.15)}
+.mini .ic{width:calc(var(--cu)*1.15);height:calc(var(--cu)*1.15)}
+.eh{gap:calc(var(--cu)*.1);padding-left:.4rem;padding-right:.4rem;min-width:0}
+.eh .tbtn{min-width:calc(var(--cu)*2.4);height:calc(var(--cu)*2.4);font-size:calc(var(--cu)*1.2);padding:0 calc(var(--cu)*.25);flex:none}
+.eh .tbtn .ic{width:calc(var(--cu)*1.35);height:calc(var(--cu)*1.35)}
+.eh .tbtn.back .ic{width:calc(var(--cu)*1.5);height:calc(var(--cu)*1.5)}
+.eh .tbtn.pri{font-size:calc(var(--cu)*1);padding:0 calc(var(--cu)*.9);white-space:nowrap}
+.seg button{font-size:calc(var(--cu)*.95);white-space:nowrap;padding:calc(var(--cu)*.55) 0;min-width:0}
+.drow>label{width:calc(var(--cu)*5.4);font-size:calc(var(--cu)*.9);white-space:nowrap;flex:none}
+.drow>label .ic{width:calc(var(--cu)*1.05);height:calc(var(--cu)*1.05)}
+.drow select,.drow .rbtn{min-width:0;overflow-wrap:anywhere}
+.tagbox input{min-width:calc(var(--cu)*6)}
+.etools button{font-size:calc(var(--cu)*.74);white-space:nowrap}
+html[data-skin] .etools button span{width:calc(var(--cu)*2.9);height:calc(var(--cu)*2.9)}
+.etools button span .ic{width:calc(var(--cu)*1.35);height:calc(var(--cu)*1.35)}
+.selbar button{font-size:calc(var(--cu)*.85);white-space:nowrap}
+.selbar .cnt{font-size:calc(var(--cu)*.9);white-space:nowrap}
+.selbar button span .ic{width:calc(var(--cu)*1.35);height:calc(var(--cu)*1.35)}
+.sz{display:flex;flex-wrap:wrap;gap:.35rem}
+.sz button{flex:1 1 auto;white-space:nowrap;padding:.55rem .7rem;font-size:calc(var(--cu)*.95)}
+.skins button{white-space:nowrap;font-size:calc(var(--cu)*.82)}
+.rec{flex-wrap:wrap}
+.recall .rt{overflow-wrap:anywhere}
+.tplrow button{white-space:nowrap}
+.pill,.pill button{white-space:nowrap}
+.pill{max-width:100%}
+.afil{min-width:0}
+#toast{max-width:min(92vw,28rem);border-radius:1.2rem;text-align:left}
+dialog{width:min(92vw,26rem)}
+dialog h3{overflow-wrap:anywhere}
+.opt small{overflow-wrap:anywhere}
+.prof .nm{min-width:0;overflow-wrap:anywhere}
+.prof .avatar{width:calc(var(--cu)*2.8);height:calc(var(--cu)*2.8)}
+@media (min-width:1024px){
+  .side .iconbtn,.side .avatar{width:calc(var(--cu)*2.2);height:calc(var(--cu)*2.2);font-size:calc(var(--cu)*1)}
+  .side .top h1{font-size:calc(var(--cu)*1.35)}
+  .fab .mic{width:calc(var(--cu)*2.9);height:calc(var(--cu)*2.9)}
+  .fab .add{padding:calc(var(--cu)*.7) calc(var(--cu)*.5);font-size:calc(var(--cu)*1)}
+  .eh{padding:calc(var(--cu)*.4) calc(var(--cu)*.7)}
+  .side .chip{font-size:calc(var(--cu)*.95)}
+}
+
+dialog{overflow-x:hidden}
+dialog *{min-width:0}
+.skins{grid-template-columns:repeat(auto-fit,minmax(calc(var(--cu)*5.2),1fr))}
+.skins button{min-width:0;padding-left:.2rem;padding-right:.2rem}
+.skins .sw{width:calc(var(--cu)*3.1);height:calc(var(--cu)*3.1)}
+.accrow{flex-wrap:wrap}
+.accrow label{min-width:0;flex:1 1 calc(var(--cu)*9)}
+.row2{flex-wrap:wrap}
+.row2 .opt{flex:1 1 calc(var(--cu)*8)}
+.ti{text-overflow:ellipsis}.tagbox input{text-overflow:ellipsis}
+.eb{overflow-x:hidden;container-type:inline-size}
+@container (max-width:430px){.seg button{font-size:calc(var(--cu)*.8)}.seg button .ic{display:none}.drow>label{width:calc(var(--cu)*4.4)}}
+.sheet{container-type:inline-size}
+@container (max-width:470px){
+  .eh{padding-left:.2rem;padding-right:.3rem}
+  .eh .tbtn{min-width:calc(var(--cu)*1.85);height:calc(var(--cu)*2.2);padding:0 calc(var(--cu)*.1)}
+  .eh .tbtn .ic{width:calc(var(--cu)*1.2);height:calc(var(--cu)*1.2)}
+  .eh .tbtn.pri{padding:0 calc(var(--cu)*.7);font-size:calc(var(--cu)*.9);margin-left:calc(var(--cu)*.1)}
+}
+.note .foot span{white-space:nowrap}
+.note .foot{flex-wrap:wrap;row-gap:.1rem}.colscroll{overflow-x:hidden}
 </style>
 </head>
 <body>
@@ -498,7 +576,7 @@ html[data-skin=space] .top h1,html[data-skin=space] .note .title,html[data-skin=
   <div class="eb" id="ebody">
     <div class="tplrow" id="tplrow"></div>
     <div class="seg" id="kseg"><button data-k="memo" type="button"><svg class="ic" aria-hidden="true"><use href="#i-note"/></svg>메모</button><button data-k="todo" type="button"><svg class="ic" aria-hidden="true"><use href="#i-checksq"/></svg>할 일</button><button data-k="secret" type="button"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>비밀번호</button></div>
-    <input class="ti" id="eTitle" placeholder="제목 (비우면 첫 줄이 제목)" maxlength="120" autocomplete="off">
+    <input class="ti" id="eTitle" placeholder="제목 (비우면 첫 줄)" maxlength="120" autocomplete="off">
     <div id="kbody"></div>
     <div class="att" id="att"></div>
     <div class="rec" id="recbar" hidden><i class="dot"></i><b id="rt">0:00</b><span class="live" id="live">듣고 있어요…</span></div>
@@ -549,7 +627,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const AI_URL='https://study-quiz-app-peach.vercel.app/api/memo-ai';
 let toastT=null;
 function toast(m,act){const t=$('#toast');t.innerHTML='<span>'+esc(m)+'</span>'+(act?'<button type="button">'+esc(act.label)+'</button>':'');if(act)t.querySelector('button').onclick=()=>{act.fn();t.classList.remove('on')};t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),act?6000:2400)}
-function openDlg(html){const d=$('#dlg');d.oncancel=null;d.innerHTML=html;if(!d.open)d.showModal();return d}
+function openDlg(html){const d=$('#dlg');d.oncancel=null;d.innerHTML=html;if(!d.open)d.showModal();d.scrollTop=0;return d}
 function busy(t){$('#busyt').textContent=t||'처리 중…';$('#busy').hidden=false}
 function unbusy(){$('#busy').hidden=true}
 const pad=n=>String(n).padStart(2,'0');
@@ -597,6 +675,7 @@ function applySettings(){
   }
   $('#themeColor').content=getComputedStyle(R).getPropertyValue('--bg').trim()||(dark?'#121110':'#F6F3EE');
   try{GL.set('skin',[skin,acc])}catch(e){}
+  try{applyCols()}catch(e){}
 }
 
 /* ================= 암호화 (비밀번호 메모) ================= */
@@ -981,9 +1060,9 @@ async function openEditor(it,opts={}){
   $('#ebody').scrollTop=0;markActive();
 }
 /* ===== PC: 3단 너비 직접 조절 ===== */
-const LIM={side:[170,420],list:[260,760],pane:340};
+const LIM={side:[170,420],list:[260,760],get pane(){const b=parseFloat(document.documentElement.style.getPropertyValue('--base'))||16;return Math.max(340,Math.round(Math.min(b,19)*21))}};
 const colW=GL.get('cols',null)||{};
-function applyCols(){const r=document.documentElement.style;colW.side?r.setProperty('--wside',colW.side+'px'):r.removeProperty('--wside');colW.list?r.setProperty('--wlist',colW.list+'px'):r.removeProperty('--wlist')}
+function applyCols(){if(colW.side&&colW.list&&innerWidth>=1024){const c=clampCols(colW.side,colW.list);colW.side=c.side;colW.list=c.list}const r=document.documentElement.style;colW.side?r.setProperty('--wside',colW.side+'px'):r.removeProperty('--wside');colW.list?r.setProperty('--wlist',colW.list+'px'):r.removeProperty('--wlist')}
 function curCols(){const s=$('.side').getBoundingClientRect().width,l=$('.col').getBoundingClientRect().width;return {side:Math.round(s),list:Math.round(l)}}
 function clampCols(side,list){const W=innerWidth;side=Math.min(Math.max(side,LIM.side[0]),LIM.side[1]);list=Math.min(Math.max(list,LIM.list[0]),LIM.list[1]);if(side+list>W-LIM.pane)list=Math.max(LIM.list[0],W-LIM.pane-side);if(side+list>W-LIM.pane)side=Math.max(LIM.side[0],W-LIM.pane-list);return {side,list}}
 function setCols(side,list,save){const c=clampCols(side,list);colW.side=c.side;colW.list=c.list;applyCols();if(save)GL.set('cols',{side:c.side,list:c.list})}
@@ -1400,7 +1479,7 @@ function openSettings(){
   const d=openDlg(`<h3>설정 · ${esc(P.name)}</h3>
    <div class="sec">글자 크기</div><div class="sz" id="szs">${FS.map((f,i)=>`<button type="button" data-i="${i}" class="${i===(s.fs??1)?'on':''}">${f.n}</button>`).join('')}</div>
    <div class="prev" id="prev">이 정도 크기로 보여요.<br><b>가나다라마바사 12345</b></div>
-   <div class="sec">화면</div><div class="sz" style="grid-template-columns:repeat(3,1fr)" id="ths">${[['auto','자동'],['light','밝게'],['dark','어둡게']].map(([v,n])=>`<button type="button" data-t="${v}" class="${s.theme===v?'on':''}">${n}</button>`).join('')}</div>
+   <div class="sec">화면</div><div class="sz" id="ths">${[['auto','자동'],['light','밝게'],['dark','어둡게']].map(([v,n])=>`<button type="button" data-t="${v}" class="${s.theme===v?'on':''}">${n}</button>`).join('')}</div>
    <div class="sec">테마 (스타일)</div><div class="skins" id="sks">${SKINS.map(k=>`<button type="button" data-s="${k[0]}" class="${!s.accent&&(s.skin||'amber')===k[0]?'on':''}"><span class="sw" data-s="${k[0]}"></span>${k[1]}</button>`).join('')}</div>
    <p class="hint">테마를 고르면 배경, 아이콘 모양, 글꼴, 카드 모양까지 한 번에 바뀌어요. 우주는 항상 어두운 화면이에요.</p>
    <label class="opt" style="display:flex;gap:.6rem;align-items:center"><input type="checkbox" id="fxon" ${s.fx!==false?'checked':''} style="width:1.2rem;height:1.2rem"> 움직이는 배경 효과 (꽃잎·방울·별 등)</label>
