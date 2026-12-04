@@ -1225,6 +1225,7 @@ async function closeEditor(){
   if(hasContent()&&(editorDirty||!E.id)){
     const ch=await unsavedDlg(E.kind==='secret');
     if(ch==='stay')return false;
+    if(ch==='discard')DRAFT.clear();
     if(ch==='save'){const r=await persist(true);if(!r)return false}
   }
   $('#editor').hidden=true;document.body.style.overflow='';eurls.forEach(u=>URL.revokeObjectURL(u));eurls=[];E=null;editorDirty=false;paintUnsaved();markActive();return true;
@@ -1247,7 +1248,7 @@ async function persist(quiet){
     if(E.kind!=='secret'&&E.id&&E.orig&&!E.histDone&&sigOf(E)!==E.origSig){E.hist=[E.orig,...(E.hist||[]).filter(h=>h.ts!==E.orig.ts)].slice(0,15);E.histDone=true}
     const r={id:E.id||uid(),kind:E.kind,title:E.title.trim(),body:E.kind==='memo'?E.body:'',items:E.kind==='todo'?E.items.filter(x=>x.t.trim()):[],star:!!E.star,pin:!!E.pin,local:!!E.local,folder:E.folder||'',tags:E.tags.slice(),del:null,remind:E.kind==='secret'?null:E.remind,repeat:E.repeat||'none',fired:!!E.fired,hist:E.kind==='secret'?[]:(E.hist||[]),ts:E.ts||now,upd:now,files:E.files.slice()};
     if(E.kind==='secret'){if(!sessionKey&&!(await ensureUnlocked()))return null;r.sec=await encObj(sessionKey,E.sec)}
-    await dbPut(r);E.id=r.id;E.ts=r.ts;editorDirty=false;paintUnsaved();await load();return r;
+    await dbPut(r);E.id=r.id;E.ts=r.ts;editorDirty=false;paintUnsaved();DRAFT.clear();await load();return r;
   }finally{saving=false}
 }
 $('#eDone').onclick=async()=>{const r=await persist();if(r){if(isDesk()){toast('저장했어요')}else{await closeEditor();toast('저장했어요')}}};
@@ -1419,7 +1420,27 @@ $('#bPaste').onclick=async()=>{
     const t=await navigator.clipboard.readText();if(t){insertIntoBody(t);return}toast('클립보드가 비어 있어요')
   }catch(e){toast('붙여넣기가 막혀 있어요. 입력칸을 길게 눌러 붙여 주세요')}
 };
-let rec=null,stream=null,chunks=[],tick=null,t0=0,sr=null,srOn=false,baseTxt='',finalTxt='';
+let rec=null,stream=null,chunks=[],tick=null,t0=0,sr=null,srOn=false,baseTxt='',finalTxt='',recHid=false,wl=null;
+async function wakeOn(){try{if(navigator.wakeLock&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
+function wakeOff(){try{wl&&wl.release()}catch(e){}wl=null}
+document.addEventListener('visibilitychange',()=>{if(rec){if(document.hidden)recHid=true;else wakeOn()}});
+/* 녹음 조각을 1초마다 따로 저장해 두었다가, 앱이 갑자기 꺼져도 복구 */
+const DRAFT=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('qm_draft',1);r.onupgradeneeded=()=>r.result.createObjectStore('c',{keyPath:'k'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  return {async add(sid,n,blob,type){try{if(!P)return;const d=await open();d.transaction('c','readwrite').objectStore('c').put({k:sid+':'+String(n).padStart(6,'0'),sid,n,blob,type,pid:P.id,ts:Date.now()})}catch(e){}},
+   async clear(){try{const d=await open();d.transaction('c','readwrite').objectStore('c').clear()}catch(e){}},
+   async all(){try{const d=await open();return await new Promise(res=>{const r=d.transaction('c').objectStore('c').getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>res([])})}catch(e){return []}}}})();
+async function recoverDraft(){
+  const all=(await DRAFT.all()).filter(x=>P&&x.pid===P.id);if(!all.length)return;
+  const sid=all.sort((a,b)=>b.ts-a.ts)[0].sid;const parts=all.filter(x=>x.sid===sid).sort((a,b)=>a.n-b.n);
+  const secs=Math.max(1,parts.length);const type=parts[0].type||'audio/webm';const blob=new Blob(parts.map(x=>x.blob),{type});
+  if(blob.size<2000){await DRAFT.clear();return}
+  const ok=await confirmDlg('끊긴 녹음이 있어요','마지막 녹음이 중간에 멈춘 것 같아요. 지금까지 녹음된 약 '+fmtT(secs)+' 분량을 새 메모에 붙여 드릴까요?','붙이기','버리기');
+  if(!ok){await DRAFT.clear();return}
+  await openEditor(null);if(!E)return;
+  const ext=type.includes('mp4')||type.includes('aac')?'m4a':'webm';
+  E.files.push({name:'녹음(복구).'+ext,type,blob});renderAtt();dirty();toast('복구한 녹음을 붙였어요. 저장 버튼을 눌러 주세요');
+}
+(function(){let n=0;const iv=setInterval(()=>{if(++n>40){clearInterval(iv);return}if(P&&typeof db!=='undefined'&&db&&!E&&!$('#dlg').open&&!rec){clearInterval(iv);recoverDraft()}},1500)})();
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const fmtT=s=>Math.floor(s/60)+':'+pad(Math.floor(s%60));
 function startSR(){
@@ -1444,14 +1465,18 @@ async function startRec(){
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('이 브라우저는 녹음을 지원하지 않아요');return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){toast('마이크 권한이 필요해요');return}
   const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/aac'].find(m=>MediaRecorder.isTypeSupported(m))||'';
-  rec=new MediaRecorder(stream,mime?{mimeType:mime}:{});chunks=[];
-  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  rec.onstop=()=>{const type=rec.mimeType||mime||'audio/webm';const ext=type.includes('mp4')||type.includes('aac')?'m4a':'webm';const blob=new Blob(chunks,{type});stream.getTracks().forEach(t=>t.stop());stream=null;const cb=rec._cb;rec=null;
-    if(E&&blob.size>0){E.files.push({name:'녹음'+(E.files.filter(f=>f.type.startsWith('audio/')).length+1)+'.'+ext,type,blob});dirty();renderAtt();toast('녹음을 붙였어요')}cb&&cb()};
-  rec.start(1000);t0=Date.now();$('#recbar').hidden=false;$('#bRec').classList.add('on');$('#bRec').innerHTML='<span><svg class="ic f" aria-hidden="true"><use href="#i-stop"/></svg></span>멈춤';
-  tick=setInterval(()=>{$('#rt').textContent=fmtT((Date.now()-t0)/1000)},300);startSR();
+  rec=new MediaRecorder(stream,mime?{mimeType:mime}:{});chunks=[];recHid=false;const sid=uid();let cn=0;
+  rec.ondataavailable=e=>{if(e.data&&e.data.size){chunks.push(e.data);DRAFT.add(sid,cn++,e.data,rec&&rec.mimeType||mime)}};
+  try{stream.getAudioTracks().forEach(tr=>tr.addEventListener('ended',()=>{if(rec&&rec.state!=='inactive')try{rec.stop()}catch(e){}}))}catch(e){}
+  rec.onstop=()=>{const userStop=!!(rec&&rec._user);const type=rec.mimeType||mime||'audio/webm';const ext=type.includes('mp4')||type.includes('aac')?'m4a':'webm';const blob=new Blob(chunks,{type});stream.getTracks().forEach(t=>t.stop());stream=null;const cb=rec._cb;rec=null;
+    if(E&&blob.size>0){E.files.push({name:'녹음'+(E.files.filter(f=>f.type.startsWith('audio/')).length+1)+'.'+ext,type,blob});dirty();renderAtt();toast(userStop?'녹음을 붙였어요':'녹음이 중간에 멈췄어요. 여기까지는 붙여 뒀어요'+(recHid?' (화면이 꺼지거나 다른 앱으로 나가면 폰이 녹음을 멈춰요)':''))}
+    if(!userStop){srOn=false;try{sr&&sr.stop()}catch(e){}sr=null;clearInterval(tick);recUiOff()}
+    cb&&cb()};
+  rec.start(1000);wakeOn();t0=Date.now();$('#recbar').hidden=false;$('#bRec').classList.add('on');$('#bRec').innerHTML='<span><svg class="ic f" aria-hidden="true"><use href="#i-stop"/></svg></span>멈춤';
+  tick=setInterval(()=>{$('#rt').textContent=fmtT((Date.now()-t0)/1000)},300);if(P&&P.settings.dict!==false)startSR();
 }
-function stopRec(){srOn=false;try{if(E&&E.kind==='todo')commitTodoSpeech();sr&&sr.stop()}catch(e){}sr=null;clearInterval(tick);$('#recbar').hidden=true;$('#bRec').classList.remove('on');$('#bRec').innerHTML='<span><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span>녹음';if(rec&&rec.state!=='inactive')rec.stop()}
+function recUiOff(){wakeOff();$('#recbar').hidden=true;$('#bRec').classList.remove('on');$('#bRec').innerHTML='<span><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span>녹음'}
+function stopRec(){srOn=false;try{if(E&&E.kind==='todo')commitTodoSpeech();sr&&sr.stop()}catch(e){}sr=null;clearInterval(tick);recUiOff();if(rec){rec._user=true;if(rec.state!=='inactive')rec.stop()}}
 function stopRecWait(){return new Promise(r=>{if(!rec){r();return}rec._cb=r;stopRec();setTimeout(r,1500)})}
 function toggleRec(){rec?stopRec():startRec()}
 $('#bRec').onclick=toggleRec;
@@ -1527,6 +1552,9 @@ function openSettings(){
    <div class="sec">AI 도우미</div>
    <label class="opt" style="display:flex;gap:.6rem;align-items:center"><input type="checkbox" id="aion" ${s.ai?'checked':''} style="width:1.2rem;height:1.2rem"> AI 기능 사용 (정리·요약·분류·의미 검색·사진 글자 추출)</label>
    <div class="plan"><b>이용 안내</b><br>지금은 모든 기능을 무료 체험으로 열어 두었고, AI는 하루 사용 한도가 있어요.${aiLeft!=null?' (오늘 남은 한도 '+aiLeft+'점)':''}<br>정식 출시 때 AI·사진 글자 추출·기기 간 동기화는 유료(프리미엄)로 나뉠 예정이에요.</div>
+   <div class="sec">녹음</div>
+   <label class="opt" style="display:flex;gap:.6rem;align-items:center"><input type="checkbox" id="dicton" ${s.dict!==false?'checked':''} style="width:1.2rem;height:1.2rem"> 녹음할 때 말한 내용을 글로도 받아 적기</label>
+   <p class="hint">녹음이 자꾸 끊기면 이 칸을 꺼 보세요. 일부 아이폰에서는 받아 적기와 녹음이 마이크를 두고 부딪힐 수 있어요. 끄면 소리만 녹음돼요.</p>
    <div class="sec">알림</div>
    <button class="opt" id="nt" type="button"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>알림 권한 ${('Notification' in window)?(Notification.permission==='granted'?'(허용됨)':Notification.permission==='denied'?'(차단됨 · 브라우저 설정에서 변경)':'허용하기'):'(이 브라우저는 지원 안 함)'}</button>
    <div class="sec">잠금</div>
@@ -1550,6 +1578,7 @@ function openSettings(){
   d.querySelector('#acc').oninput=e=>{s.accent=e.target.value;apply();sksOff()};
   d.querySelector('#accx').onclick=()=>{s.skin='amber';delete s.accent;apply();sksOff();d.querySelector('#acc').value='#F5A300'};
   d.querySelector('#aion').onchange=e=>{s.ai=e.target.checked;saveProfiles()};
+  d.querySelector('#dicton').onchange=e=>{s.dict=e.target.checked;saveProfiles()};
   const g=id=>d.querySelector(id);
   if(g('#sy'))g('#sy').onclick=async()=>{d.close();await sync(true)};
   if(g('#cpw'))g('#cpw').onclick=()=>changePwDialog();
