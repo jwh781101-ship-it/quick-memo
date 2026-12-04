@@ -1458,7 +1458,7 @@ function naverImportDialog(){
   const d=openDlg('<h3>네이버 메모 가져오기</h3><p class="d">PC에서 한 번만 해 두면 돼요. 네이버 메모의 글을 파일로 저장해서 이 앱으로 가져와요. (사진은 글만 옮겨져요)</p>'+
    '<div class="plan"><b>1단계</b> 아래 주황색 버튼을 <b>즐겨찾기 막대로 끌어다 놓으세요</b>.<br><a id="nvlink" style="display:inline-block;margin:.4rem 0;padding:.5rem .9rem;border-radius:999px;background:var(--main);color:#1E1A17;font-weight:800;text-decoration:none" href="'+esc(href)+'" onclick="event.preventDefault();return false">네이버메모 → 빠른메모</a><br><small>즐겨찾기 막대가 안 보이면 Ctrl+Shift+B</small></div>'+
    '<div class="plan"><b>2단계</b> 네이버 메모에 로그인한 화면에서 그 즐겨찾기를 누르세요. 파일이 내려받아져요.<br><button class="opt" id="nvopen" type="button" style="margin-top:.4rem"><svg class="ic" aria-hidden="true"><use href="#i-note"/></svg>네이버 메모 열기</button></div>'+
-   '<div class="plan"><b>3단계</b> 설정 > 백업 > "가져오기"에서 받은 파일을 고르세요. 이미 가져온 메모는 건너뛰어서 여러 번 해도 겹치지 않아요.<br><button class="opt" id="nvimp" type="button" style="margin-top:.4rem"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg>지금 파일 고르기</button></div>'+
+   '<div class="plan"><b>3단계</b> 설정 > 백업 > "가져오기"에서 <b>빠른메모-네이버메모.json</b> 파일을 고르세요. (용량이 큰 "전체백업" 파일은 이 작업과 다른 파일이에요.) 이미 가져온 메모는 건너뛰어서 여러 번 해도 겹치지 않아요.<br><button class="opt" id="nvimp" type="button" style="margin-top:.4rem"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg>지금 파일 고르기</button></div>'+
    '<p class="hint">즐겨찾기를 못 쓰면: 네이버 메모 화면에서 F12 > Console에 아래 코드를 붙여 넣고 Enter. <button class="sm" id="nvcopy" type="button" style="border:1px solid var(--line);background:var(--card);border-radius:.6rem;padding:.2rem .6rem">코드 복사</button></p>'+
    '<p class="hint">비밀번호·계좌·API 키가 든 메모는 자동으로 #민감 태그를 달고 이 기기에만 보관해요.</p>'+
    '<button class="opt ctr" id="nvcl" type="button">닫기</button>');
@@ -1474,7 +1474,7 @@ const b64ToBlob=async u=>await (await fetch(u)).blob();
 async function exportData(){
   const all=await dbAll();const out={app:'quickmemo',v:3,profile:{name:P.name,color:P.color,settings:P.settings,lock:P.lock},items:[]};
   for(const it of all){const c={...it};c.files=[];for(const f of it.files||[])c.files.push({name:f.name,type:f.type,data:await blobToB64(f.blob)});out.items.push(c)}
-  const b=new Blob([JSON.stringify(out)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='빠른메모-'+P.name+'-'+new Date().toISOString().slice(0,10)+'.json';a.click();toast('백업 파일을 저장했어요');
+  const b=new Blob([JSON.stringify(out)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='빠른메모-전체백업-'+P.name+'-'+new Date().toISOString().slice(0,10)+'.json';a.click();toast('백업 파일을 저장했어요 (사진 포함 전체 복사본이에요)');
 }
 $('#fImp').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f||!P)return;
@@ -1483,7 +1483,8 @@ $('#fImp').onchange=async e=>{
     let n=0,skip=0;const have=new Map((await dbAll()).map(i=>[i.id,i]));for(const c of j.items){const lo=have.get(c.id);if(lo&&lo.upd>=(c.upd||0)){skip++;continue}const files=[];for(const x of c.files||[])files.push({name:x.name,type:x.type,blob:await b64ToBlob(x.data)});await dbPut(norm({...c,files}));n++}
     if(!P.lock&&j.profile?.lock){P.lock=j.profile.lock;saveProfiles()}
     if(j.profile?.settings?.folders){const set=new Set([...folders(),...j.profile.settings.folders]);P.settings.folders=[...set];saveProfiles()}
-    await load();toast(n+'개를 가져왔어요'+(skip?' (이미 있는 '+skip+'개는 건너뜀)':''));
+    await load();const tot=(j.items||[]).length,ph=(j.items||[]).filter(x=>(x.files||[]).length).length;
+    const d=openDlg('<h3>'+(n?'가져오기 완료':'새로 들어온 메모가 없어요')+'</h3><div class="plan">파일 속 메모 <b>'+tot+'개</b>'+(ph?' (사진 있는 메모 '+ph+'개 포함)':'')+'<br>새로 추가: <b>'+n+'개</b><br>이미 있어서 건너뜀: <b>'+skip+'개</b>'+(n?'':'<br><br>이 프로필에 같은 메모가 이미 있어서 아무것도 바뀌지 않았어요. 이 파일은 다른 기기나 다른 프로필로 옮길 때 쓰는 전체 백업이에요.')+'</div><button class="opt pri" id="impok" type="button">확인</button>');d.querySelector('#impok').onclick=()=>d.close();
   }catch(err){toast('가져올 수 없는 파일이에요')}
 };
 
