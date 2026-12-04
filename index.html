@@ -278,7 +278,7 @@ html[data-skin=mono][data-theme=dark]{--bg:#0B0B0B;--card:#151515;--ink:#F2F2F2;
 .ocrw::after{content:"";display:inline-block;width:.9em;height:.9em;margin-left:.5em;border:2px solid var(--line);border-top-color:var(--main);border-radius:50%;vertical-align:-.12em;animation:spin .8s linear infinite}
 @media (min-width:1024px){
   body{overflow:hidden}
-  .app{display:grid;grid-template-columns:var(--wside,min(calc(var(--cu)*15.5),21vw)) var(--wlist,min(calc(var(--cu)*25),36vw)) minmax(0,1fr);height:100vh;max-width:none;margin:0;padding:0}
+  .app{display:grid;grid-template-columns:var(--wside,min(calc(var(--cu)*17.5),23vw)) var(--wlist,min(calc(var(--cu)*25),36vw)) minmax(0,1fr);height:100vh;max-width:none;margin:0;padding:0}
   .side{display:flex;flex-direction:column;height:100vh;overflow:auto;padding:1.1rem .8rem;border-right:1px solid var(--line);background:var(--card)}
   .side .top{order:1;margin:0 0 .9rem;gap:.35rem}
   .side .top h1{font-size:1.35rem;white-space:nowrap}
@@ -317,13 +317,13 @@ html[data-skin=mono][data-theme=dark]{--bg:#0B0B0B;--card:#151515;--ink:#F2F2F2;
   .pane-empty .big{font-size:3rem;margin-bottom:.4rem}
   .pane-empty b{color:var(--ink)}
   .pane-empty small{display:block;margin-top:1rem;font-size:.82rem}
-  .selbar{left:var(--wside,min(calc(var(--cu)*15.5),21vw));right:auto;width:var(--wlist,min(calc(var(--cu)*25),36vw))}
+  .selbar{left:var(--wside,min(calc(var(--cu)*17.5),23vw));right:auto;width:var(--wlist,min(calc(var(--cu)*25),36vw))}
   .split{display:block;position:fixed;top:0;bottom:0;width:11px;z-index:8;cursor:col-resize;touch-action:none;background:transparent;border:0;padding:0}
   .split::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:3px;border-radius:2px;background:transparent;transition:background .15s}
   .split:focus{outline:none}
   .split:hover::after,.split:focus-visible::after,.split.on::after{background:var(--main)}
-  #sp1{left:calc(var(--wside,min(calc(var(--cu)*15.5),21vw)) - 5px)}
-  #sp2{left:calc(var(--wside,min(calc(var(--cu)*15.5),21vw)) + var(--wlist,min(calc(var(--cu)*25),36vw)) - 5px)}
+  #sp1{left:calc(var(--wside,min(calc(var(--cu)*17.5),23vw)) - 5px)}
+  #sp2{left:calc(var(--wside,min(calc(var(--cu)*17.5),23vw)) + var(--wlist,min(calc(var(--cu)*25),36vw)) - 5px)}
   body.dragging{cursor:col-resize;user-select:none}
   body.dragging *{cursor:col-resize!important}
   #toast{bottom:2rem}
@@ -521,6 +521,37 @@ dialog *{min-width:0}
 }
 .note .foot span{white-space:nowrap}
 .note .foot{flex-wrap:wrap;row-gap:.1rem}.colscroll{overflow-x:hidden}
+
+.authbtn{flex:none;border:1px solid var(--cl,var(--line));background:var(--card);color:var(--ink);border-radius:999px;height:calc(var(--cu)*2.1);padding:0 calc(var(--cu)*.85);font-size:calc(var(--cu)*.82);font-weight:800;white-space:nowrap}
+.authbtn[hidden]{display:none}
+.authbtn:not(.in){background:var(--addbg,var(--main));color:var(--main-ink);border-color:transparent}
+html[data-skin=pop] .authbtn{border:2.5px solid var(--line)!important;box-shadow:2px 2px 0 var(--line)}
+html[data-skin=notebook] .authbtn{border-style:dashed}
+.top{gap:calc(var(--cu)*.4)}
+@media (max-width:400px){.top h1::before{display:none}}
+@media (min-width:1024px){
+  .side .top{flex-wrap:wrap;row-gap:calc(var(--cu)*.4)}
+  .side .top h1{min-width:calc(var(--cu)*5.2)}
+  .side .top h1::before{display:none}
+  .side .authbtn{height:calc(var(--cu)*1.9);font-size:calc(var(--cu)*.78);padding:0 calc(var(--cu)*.7)}
+}
+
+@media (max-width:1023px){.app{padding-left:calc(var(--cu)*.9);padding-right:calc(var(--cu)*.9)}}
+@media (max-width:430px){
+  html[data-skin] .top h1::before{display:none}
+  .top{gap:calc(var(--cu)*.3)}
+  .top h1{font-size:calc(var(--cu)*1.3)}
+  .top .iconbtn,.top .avatar{width:calc(var(--cu)*2.2);height:calc(var(--cu)*2.2)}
+  .top .iconbtn .ic{width:calc(var(--cu)*1.15);height:calc(var(--cu)*1.15)}
+  .top .authbtn{padding:0 calc(var(--cu)*.65);height:calc(var(--cu)*1.9);font-size:calc(var(--cu)*.78)}
+}
+@media (min-width:1024px){
+  .side .top{gap:calc(var(--cu)*.3)}
+  .side .top h1{font-size:calc(var(--cu)*1.2)}
+  .side .iconbtn,.side .avatar{width:calc(var(--cu)*2);height:calc(var(--cu)*2);font-size:calc(var(--cu)*.9)}
+  .side .iconbtn .ic{width:calc(var(--cu)*1.1);height:calc(var(--cu)*1.1)}
+  .side .authbtn{height:calc(var(--cu)*1.7);font-size:calc(var(--cu)*.74);padding:0 calc(var(--cu)*.6)}
+}
 </style>
 </head>
 <body>
@@ -531,6 +562,7 @@ dialog *{min-width:0}
   <aside class="side">
     <div class="top">
     <h1>빠른 <b>메모</b></h1>
+    <button class="authbtn" id="bAuth" type="button" hidden>로그인</button>
     <button class="iconbtn" id="bSync" type="button" aria-label="동기화 상태" hidden><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
     <button class="iconbtn" id="bSet" type="button" aria-label="설정"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
     <button class="avatar" id="bProf" type="button" aria-label="프로필 바꾸기">?</button>
@@ -1516,7 +1548,7 @@ function openSettings(){
   const g=id=>d.querySelector(id);
   if(g('#sy'))g('#sy').onclick=async()=>{d.close();await sync(true)};
   if(g('#cpw'))g('#cpw').onclick=()=>changePwDialog();
-  if(g('#lo'))g('#lo').onclick=async()=>{if(!(await confirmDlg('로그아웃할까요?','이 기기의 메모는 그대로 남고 동기화만 멈춰요. 다시 로그인하면 이어서 동기화돼요.','로그아웃','취소')))return;rtStop();delete P.auth;delete P.sync;localStorage.removeItem('qm_dirty_'+P.id);saveProfiles();paintSync();toast('로그아웃했어요')};
+  if(g('#lo'))g('#lo').onclick=()=>doLogout();
   if(g('#li'))g('#li').onclick=()=>authDialog({link:true});
   d.querySelector('#nt').onclick=async()=>{if('Notification' in window){try{await Notification.requestPermission()}catch(e){}openSettings()}};
   d.querySelector('#lk').onclick=async()=>{
@@ -1611,12 +1643,15 @@ const setDirty=(p,d)=>{try{localStorage.setItem(DK(p),JSON.stringify(d))}catch(e
 function markDirty(id,op){const d=getDirty(P);d[id]={op,t:Date.now()+Math.random()};setDirty(P,d)}
 let syncing=false,syncAgain=false,syncT=null;
 function schedSync(ms){clearTimeout(syncT);syncT=setTimeout(()=>sync(),ms||1500)}
+function paintAuth(){const a=$('#bAuth');if(!a)return;if(!P){a.hidden=true;return}a.hidden=false;a.textContent=P.auth?'로그아웃':'로그인';a.classList.toggle('in',!!P.auth);a.title=P.auth?('아이디 '+P.auth.username+' 로그아웃'):'로그인하고 동기화하기'}
+async function doLogout(){if(!(await confirmDlg('로그아웃할까요?','이 기기의 메모는 그대로 남고 동기화만 멈춰요. 다시 로그인하면 이어서 동기화돼요.','로그아웃','취소')))return;rtStop();delete P.auth;delete P.sync;localStorage.removeItem('qm_dirty_'+P.id);saveProfiles();paintSync();toast('로그아웃했어요')}
 function paintSync(state){
-  const b=$('#bSync');if(!P||!P.auth){b.hidden=true;return}
+  paintAuth();const b=$('#bSync');if(!P||!P.auth){b.hidden=true;return}
   b.hidden=false;b.classList.toggle('err',state==='err'||!!P.auth.bad);b.classList.toggle('spin',state==='run');
   b.innerHTML=state==='run'?IC('refresh'):(state==='err'||P.auth.bad)?IC('syncerr'):IC('synced');
   b.title=P.auth.bad?'다시 로그인이 필요해요':(state==='run'?'동기화 중':'동기화됨');
 }
+$('#bAuth').onclick=()=>{if(!P)return;if(P.auth)doLogout();else authDialog({link:true})};
 $('#bSync').onclick=()=>{if(P&&P.auth&&P.auth.bad)authDialog({relogin:true});else sync(true)};
 async function sbReq(path,tok,opt){
   const r=await fetch(SB+path,{...opt,headers:{apikey:SBKEY,Authorization:'Bearer '+tok,...(opt&&opt.headers)}});
