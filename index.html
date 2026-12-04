@@ -557,7 +557,7 @@ html[data-skin=notebook] .authbtn{border-style:dashed}
 /* ===== 가+ 가- 버튼 ===== */
 .meta-row .r .fsb{border:1px solid var(--cl,var(--line))!important;background:var(--card)!important;border-radius:calc(var(--cu)*.6)!important;padding:calc(var(--cu)*.15) calc(var(--cu)*.6)!important;font-size:calc(var(--cu)*.9)!important;font-weight:800;color:var(--ink)}
 /* ===== 쉬운 모드 ===== */
-html[data-easy=on]{--cu:max(18px,min(calc(var(--base)*1.12),25px))}
+html[data-easy=on]{--cu:max(18px,min(calc(var(--base)*1.12),26px))}
 html[data-easy=on][data-theme]{--mute:color-mix(in srgb,var(--ink) 82%,var(--card))}
 html[data-easy=on] #fx{display:none!important}
 html[data-easy=on] #bProf,html[data-easy=on] #bSync,html[data-easy=on] #mSel,html[data-easy=on] .afil,html[data-easy=on] .qinfo .ai,html[data-easy=on] .sidelists{display:none!important}
@@ -611,6 +611,27 @@ html[data-easy=on] .drow>label{font-size:calc(var(--cu)*1)}
 #toast{width:max-content;max-width:min(92vw,28rem)}
 #toast span{overflow-wrap:break-word}
 @media (max-width:1023px){html[data-easy=on] #toast{bottom:calc(var(--cu)*7 + env(safe-area-inset-bottom))}}
+
+/* 쉬운 모드: 아래 두 큰 버튼은 같은 높이·같은 글자 크기로 같이 커지게 */
+html[data-easy=on] .fab .mic,html[data-easy=on] .fab .add{box-sizing:border-box;height:calc(var(--cu)*3.6);min-height:calc(var(--cu)*3.6);padding-top:0;padding-bottom:0;font-size:calc(var(--cu)*1.1);display:flex;align-items:center;justify-content:center;gap:.4em;line-height:1}
+html[data-easy=on] .fab .mic::after{font-size:calc(var(--cu)*1.1)}
+html[data-easy=on] .fab .mic .ic,html[data-easy=on] .fab .add .ic{width:calc(var(--cu)*1.4);height:calc(var(--cu)*1.4);margin:0}
+@media (min-width:1024px){html[data-easy=on] .fab .mic,html[data-easy=on] .fab .add{height:calc(var(--cu)*3);min-height:calc(var(--cu)*3)}}
+
+html[data-easy=on] .fab .mic,html[data-easy=on] .fab .add{font-size:min(calc(var(--cu)*1.1),5vw);padding-left:calc(var(--cu)*.3);padding-right:calc(var(--cu)*.3)}
+html[data-easy=on] .fab .mic::after{font-size:min(calc(var(--cu)*1.1),5vw)}
+html[data-easy=on] .fab .mic .ic,html[data-easy=on] .fab .add .ic{width:min(calc(var(--cu)*1.4),6.4vw);height:min(calc(var(--cu)*1.4),6.4vw)}
+html[data-easy=on] .top h1{font-size:min(calc(var(--cu)*1.3),6.4vw)}
+html[data-easy=on] .chip{font-size:min(calc(var(--cu)*1.05),5.2vw)}
+
+@media (max-width:1023px){
+  html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) .fab{flex-direction:column;align-items:stretch;gap:calc(var(--cu)*.45)}
+  html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) .fab .mic,html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) .fab .add{flex:none;width:auto;height:calc(var(--cu)*3.1);min-height:calc(var(--cu)*3.1);font-size:calc(var(--cu)*1.15);padding-left:calc(var(--cu)*.8);padding-right:calc(var(--cu)*.8)}
+  html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) .fab .mic::after{font-size:calc(var(--cu)*1.15)}
+  html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) .fab .mic .ic,html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) .fab .add .ic{width:calc(var(--cu)*1.4);height:calc(var(--cu)*1.4)}
+  html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) .app{padding-bottom:calc(var(--cu)*10.5 + env(safe-area-inset-bottom))}
+  html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) #toast{bottom:calc(var(--cu)*11 + env(safe-area-inset-bottom))}
+}
 </style>
 </head>
 <body>
@@ -756,7 +777,7 @@ function applySettings(){
   const s=P?.settings||{fs:1,theme:'auto'};
   document.documentElement.style.setProperty('--base',FS[s.fs??1].px+'px');
   const sk0=SKINS.find(k=>k[0]===s.skin);const dark=!!(sk0&&sk0[2])||s.theme==='dark'||(s.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
-  const R=document.documentElement;R.dataset.theme=dark?'dark':'light';R.dataset.easy=s.easy?'on':'off';
+  const R=document.documentElement;R.dataset.theme=dark?'dark':'light';R.dataset.easy=s.easy?'on':'off';R.dataset.fs=String(s.fs??1);
   const skin=SKINS.some(k=>k[0]===s.skin)?s.skin:'amber';R.dataset.skin=skin;loadFont(skin);applyFx(skin,s.fx!==false&&!s.easy);
   ['--main','--main-ink','--soft','--soft-ink','--tagc','--rec1','--rec2','--rec-ink','--addbg','--chipon'].forEach(k=>R.style.removeProperty(k));
   const acc=/^#[0-9a-f]{6}$/i.test(s.accent||'')?s.accent:null;
@@ -1133,7 +1154,7 @@ const TPL=[
 const md=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()};
 const isDesk=()=>matchMedia('(min-width:1024px)').matches;
 let E=null,editorDirty=false,eurls=[],autoT=null,assistT=null,saving=false;
-const APP_VER='v23';
+const APP_VER='v24';
 let histEd=false,skipPop=0;
 function histPush(){if(!isDesk()&&!histEd){try{history.pushState({qm:1},'');histEd=true}catch(e){}}}
 function histPop(){if(histEd){histEd=false;skipPop++;try{history.back()}catch(e){skipPop--}}}
