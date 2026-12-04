@@ -468,7 +468,7 @@ async function useProfile(id){
   P=p;GL.set('current',id);if(db)db.close();db=await openDB(id);
   applySettings();$('#bProf').textContent=inits(P.name);$('#bProf').style.background=P.color;
   filter='all';fFolder=null;fTag='';query='';aiIds=null;$('#q').value='';syncSearchUI();setChip('all');selecting=false;sel.clear();
-  paintSync();await load();const wasPending=!!pendingAct;runPending();if(!wasPending&&isDesk()&&!E){const f=visible().list.find(i=>i.kind!=='secret');if(f)await openEditor(f)}checkReminders();if(P.auth)schedSync(200);
+  paintSync();await load();const wasPending=!!pendingAct;runPending();if(!wasPending&&isDesk()&&!E){const f=visible().list.find(i=>i.kind!=='secret');if(f)await openEditor(f)}checkReminders();if(P.auth){schedSync(200);rtStart()}else rtStop();
 }
 function setChip(f){document.querySelectorAll('#chips .chip').forEach(c=>c.classList.toggle('on',c.dataset.f===f))}
 function openProfilePicker(first){
@@ -1177,6 +1177,7 @@ function openSettings(){
    <div class="row2"><button class="opt ctr" id="ex" type="button">⬇️ 백업</button><button class="opt ctr" id="im" type="button">⬆️ 가져오기</button></div>
    <button class="opt" id="exall" type="button">📄 모든 메모를 글 파일(.md)로 저장<small>비밀번호 메모는 빠져요</small></button>
    <p class="hint">백업 파일에는 사진·녹음이 함께 들어가요. 비밀번호 메모는 암호화된 채로 담기고 같은 잠금 번호로만 열려요. 폰을 바꿀 때 이 파일로 옮기세요.</p>
+   <button class="opt" id="nvi" type="button">📝 네이버 메모 가져오기</button>
    <div class="sec">프로필</div>
    <button class="opt" id="sw" type="button">👥 프로필 바꾸기 · 추가</button>
    <button class="opt danger" id="del" type="button">🗑️ 이 프로필 지우기</button>
@@ -1188,7 +1189,7 @@ function openSettings(){
   const g=id=>d.querySelector(id);
   if(g('#sy'))g('#sy').onclick=async()=>{d.close();await sync(true)};
   if(g('#cpw'))g('#cpw').onclick=()=>changePwDialog();
-  if(g('#lo'))g('#lo').onclick=async()=>{if(!(await confirmDlg('로그아웃할까요?','이 기기의 메모는 그대로 남고 동기화만 멈춰요. 다시 로그인하면 이어서 동기화돼요.','로그아웃','취소')))return;delete P.auth;delete P.sync;localStorage.removeItem('qm_dirty_'+P.id);saveProfiles();paintSync();toast('로그아웃했어요')};
+  if(g('#lo'))g('#lo').onclick=async()=>{if(!(await confirmDlg('로그아웃할까요?','이 기기의 메모는 그대로 남고 동기화만 멈춰요. 다시 로그인하면 이어서 동기화돼요.','로그아웃','취소')))return;rtStop();delete P.auth;delete P.sync;localStorage.removeItem('qm_dirty_'+P.id);saveProfiles();paintSync();toast('로그아웃했어요')};
   if(g('#li'))g('#li').onclick=()=>authDialog({link:true});
   d.querySelector('#nt').onclick=async()=>{if('Notification' in window){try{await Notification.requestPermission()}catch(e){}openSettings()}};
   d.querySelector('#lk').onclick=async()=>{
@@ -1201,6 +1202,7 @@ function openSettings(){
   const la=d.querySelector('#la');if(la)la.onchange=()=>{P.lockApp=la.checked;saveProfiles();toast(P.lockApp?'다음부터 열 때 번호를 물어요':'번호 없이 열려요')};
   d.querySelector('#ex').onclick=exportData;d.querySelector('#im').onclick=()=>$('#fImp').click();
   d.querySelector('#exall').onclick=()=>{const l=items.filter(i=>!i.del&&i.kind!=='secret');if(!l.length)return toast('내보낼 메모가 없어요');saveFile(l.map(i=>noteMd(i)+'\n_'+new Date(i.upd).toLocaleString('ko-KR')+(i.folder?' · 📁 '+i.folder:'')+'_').join('\n\n---\n\n'),'md','text/markdown','빠른메모-'+P.name+'-전체')};
+  d.querySelector('#nvi').onclick=()=>naverImportDialog();
   d.querySelector('#sw').onclick=()=>{d.close();openProfilePicker()};
   d.querySelector('#del').onclick=async()=>{
     const ok=await confirmDlg(P.name+' 프로필을 지울까요?','이 프로필의 메모, 사진, 녹음이 모두 사라지고 되돌릴 수 없어요. 먼저 백업해 두세요.','지우기','취소');if(!ok)return;
@@ -1214,6 +1216,23 @@ async function ensureUnlockedFresh(){const prev=sessionKey;sessionKey=null;const
 $('#bSet').onclick=()=>P?openSettings():null;
 $('#bProf').onclick=()=>openProfilePicker();
 
+
+function naverImportDialog(){
+  const code="(async()=>{try{if(location.host!=='memo.naver.com'){alert('네이버 메모(memo.naver.com) 화면에서 눌러 주세요');return}let id=(document.querySelector('.gnb_mail_address')||{}).textContent;id=id?id.split('@')[0].trim():'';if(!id)id=(prompt('네이버 아이디를 입력해 주세요')||'').trim();if(!id)return;const all=[];let cursor='';for(let g=0;g<300;g++){const fd=new URLSearchParams({cursor:cursor,folderId:'0',sizePerPage:'40',contentLength:'100000',sortCode:'PIN_DESC_MODIFIED_TIME_DESC',startTime:'0',endTime:'0',includeDeletedMemo:'false',excludeHtml:'false'});const j=await fetch('/api/memo/select/list',{method:'POST',headers:{userId:id,'Content-Type':'application/x-www-form-urlencoded'},body:fd}).then(r=>r.json());if(j.code&&j.code!=='SUCCESS')throw new Error('목록을 읽지 못했어요. 로그인 상태를 확인해 주세요');const d=j.data||{};const l=d.memoList||[];all.push(...l);if(!d.nextCursor||!l.length)break;cursor=d.nextCursor}const SENS=/비밀번호|비번|패스워드|password|passwd|\\bpw\\b|api[\\s_-]?key|token|토큰|시크릿|secret|계좌|OTP|인증번호|주민|카드번호|sk-[A-Za-z0-9]|AIza|eyJ[A-Za-z0-9]|\\d{3,6}-\\d{2,6}-\\d{4,}/i;const AUTO={업무:['회의','보고','견적','미팅','업무','프로젝트','거래처','출장','계약'],여행:['여행','호텔','항공','숙소','공항','렌터카'],쇼핑:['사야','구매','쿠폰','마트','주문','배송','장보기'],건강:['병원','진료','검진','치과','혈압','처방','운동'],돈:['송금','계좌','월급','대출','세금','이자','보험','카드','입금'],공부:['시험','공부','강의','과제','수업']};let nImg=0;const items=all.map(m=>{const title=(m.title||'').trim();let body=(m.memoPlainContent||'').replace(/\\r\\n/g,'\\n').replace(/\\u00a0/g,' ').trimEnd();const ni=(m.images||[]).length;nImg+=ni;if(ni)body+=(body?'\\n\\n':'')+'[사진 '+ni+'장은 네이버 메모에 있어요]';const hay=title+' '+body;const s=SENS.test(hay);let folder='',n=0;for(const k in AUTO){const c=AUTO[k].filter(w=>hay.includes(w)).length;if(c>n){n=c;folder=k}}return {id:'nv'+m.memoSeq,kind:'memo',title:title,body:body,items:[],star:!!m.important,pin:(m.pinTime||0)>0,local:s,folder:folder,tags:s?['네이버메모','민감']:['네이버메모'],del:null,remind:null,repeat:'none',fired:false,hist:[],files:[],ts:m.createdTime||m.serverCreatedTime||Date.now(),upd:m.lastModifiedTime||m.serverLastModifiedTime||Date.now()}});const out={app:'quickmemo',v:3,profile:{name:'네이버',settings:{folders:['업무','일상','여행','아이디어','쇼핑','공부','건강','돈']}},items:items};const b=new Blob([JSON.stringify(out)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='빠른메모-네이버메모.json';document.body.appendChild(a);a.click();a.remove();alert('메모 '+items.length+'개를 파일로 저장했어요.'+(nImg?'\\n(사진 '+nImg+'장은 글만 옮겨져요)':'')+'\\n\\n빠른 메모 앱의 설정 > 가져오기에서 이 파일을 골라 주세요.')}catch(e){alert('실패: '+e.message)}})()";
+  const href='javascript:'+encodeURIComponent(code);
+  const d=openDlg('<h3>네이버 메모 가져오기</h3><p class="d">PC에서 한 번만 해 두면 돼요. 네이버 메모의 글을 파일로 저장해서 이 앱으로 가져와요. (사진은 글만 옮겨져요)</p>'+
+   '<div class="plan"><b>1단계</b> 아래 주황색 버튼을 <b>즐겨찾기 막대로 끌어다 놓으세요</b>.<br><a id="nvlink" style="display:inline-block;margin:.4rem 0;padding:.5rem .9rem;border-radius:999px;background:var(--main);color:#1E1A17;font-weight:800;text-decoration:none" href="'+esc(href)+'" onclick="event.preventDefault();return false">네이버메모 → 빠른메모</a><br><small>즐겨찾기 막대가 안 보이면 Ctrl+Shift+B</small></div>'+
+   '<div class="plan"><b>2단계</b> 네이버 메모에 로그인한 화면에서 그 즐겨찾기를 누르세요. 파일이 내려받아져요.<br><button class="opt" id="nvopen" type="button" style="margin-top:.4rem">📝 네이버 메모 열기</button></div>'+
+   '<div class="plan"><b>3단계</b> 설정 > 백업 > "⬆️ 가져오기"에서 받은 파일을 고르세요. 이미 가져온 메모는 건너뛰어서 여러 번 해도 겹치지 않아요.<br><button class="opt" id="nvimp" type="button" style="margin-top:.4rem">⬆️ 지금 파일 고르기</button></div>'+
+   '<p class="hint">즐겨찾기를 못 쓰면: 네이버 메모 화면에서 F12 > Console에 아래 코드를 붙여 넣고 Enter. <button class="sm" id="nvcopy" type="button" style="border:1px solid var(--line);background:var(--card);border-radius:.6rem;padding:.2rem .6rem">코드 복사</button></p>'+
+   '<p class="hint">비밀번호·계좌·API 키가 든 메모는 자동으로 #민감 태그를 달고 이 기기에만 보관해요.</p>'+
+   '<button class="opt ctr" id="nvcl" type="button">닫기</button>');
+  d.querySelector('#nvopen').onclick=()=>window.open('https://memo.naver.com/','_blank','noopener');
+  d.querySelector('#nvimp').onclick=()=>{d.close();$('#fImp').click()};
+  d.querySelector('#nvcopy').onclick=async()=>{try{await navigator.clipboard.writeText(code);toast('코드를 복사했어요')}catch(e){toast('복사할 수 없어요')}};
+  d.querySelector('#nvcl').onclick=()=>d.close();
+}
+
 /* ================= 백업 ================= */
 const blobToB64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 const b64ToBlob=async u=>await (await fetch(u)).blob();
@@ -1226,10 +1245,10 @@ $('#fImp').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f||!P)return;
   try{
     const j=JSON.parse(await f.text());if(j.app!=='quickmemo'||!Array.isArray(j.items))throw 0;
-    let n=0;for(const c of j.items){const files=[];for(const x of c.files||[])files.push({name:x.name,type:x.type,blob:await b64ToBlob(x.data)});await dbPut(norm({...c,files}));n++}
+    let n=0,skip=0;const have=new Map((await dbAll()).map(i=>[i.id,i]));for(const c of j.items){const lo=have.get(c.id);if(lo&&lo.upd>=(c.upd||0)){skip++;continue}const files=[];for(const x of c.files||[])files.push({name:x.name,type:x.type,blob:await b64ToBlob(x.data)});await dbPut(norm({...c,files}));n++}
     if(!P.lock&&j.profile?.lock){P.lock=j.profile.lock;saveProfiles()}
     if(j.profile?.settings?.folders){const set=new Set([...folders(),...j.profile.settings.folders]);P.settings.folders=[...set];saveProfiles()}
-    await load();toast(n+'개를 가져왔어요');
+    await load();toast(n+'개를 가져왔어요'+(skip?' (이미 있는 '+skip+'개는 건너뜀)':''));
   }catch(err){toast('가져올 수 없는 파일이에요')}
 };
 
@@ -1363,9 +1382,32 @@ async function sync(manual){
     if(syncAgain){syncAgain=false;schedSync(800)}
   }
 }
-setInterval(()=>{if(P&&P.auth&&!document.hidden)sync()},60000);
-addEventListener('online',()=>{if(P&&P.auth)sync()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P&&P.auth)schedSync(300)});
+
+/* ---- 실시간 변경 알림(다른 기기에서 바꾸면 바로 반영) ---- */
+let rt=null,rtHb=null,rtFail=0,rtRestart=null;
+function rtStop(){clearInterval(rtHb);clearTimeout(rtRestart);const w=rt;rt=null;try{w&&w.close()}catch(e){}}
+async function rtStart(){
+  rtStop();if(!P||!P.auth||P.auth.bad||!navigator.onLine||document.hidden)return;
+  const prof=P;const tok=await getToken(prof);if(!tok||P!==prof)return;
+  let ws;try{ws=new WebSocket(SB.replace('https','wss')+'/realtime/v1/websocket?apikey='+SBKEY+'&vsn=1.0.0')}catch(e){return}
+  rt=ws;let ref=0;const send=(topic,event,payload)=>{if(ws.readyState===1)ws.send(JSON.stringify({topic,event,payload,ref:String(++ref)}))};
+  ws.onopen=()=>{
+    const f='user_id=eq.'+prof.auth.uid;
+    send('realtime:memo-'+prof.auth.uid,'phx_join',{config:{broadcast:{ack:false,self:false},presence:{key:''},postgres_changes:[{event:'*',schema:'public',table:'memo_notes',filter:f},{event:'*',schema:'public',table:'memo_profile',filter:f}],private_channel:false},access_token:tok});
+    rtHb=setInterval(()=>send('phoenix','heartbeat',{}),25000);
+  };
+  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
+    if(m.event==='postgres_changes'){rtFail=0;schedSync(250)}
+    else if(m.event==='phx_reply'&&String(m.topic).startsWith('realtime:')){if(m.payload&&m.payload.status==='ok'){rtFail=0;window.__rtOk=true}else console.warn('realtime',JSON.stringify(m.payload).slice(0,160))}
+  };
+  ws.onclose=()=>{clearInterval(rtHb);if(rt===ws){rt=null;window.__rtOk=false;rtFail++;if(P===prof&&P.auth&&!document.hidden)rtRestart=setTimeout(rtStart,Math.min(60000,3000*rtFail))}};
+  ws.onerror=()=>{};
+}
+setInterval(()=>{if(P&&P.auth&&!document.hidden)rtStart()},50*60*1000);
+setInterval(()=>{if(P&&P.auth&&!document.hidden)sync()},20000);
+addEventListener('online',()=>{if(P&&P.auth){sync();rtStart()}});
+addEventListener('focus',()=>{if(P&&P.auth)schedSync(200)});
+document.addEventListener('visibilitychange',()=>{if(P&&P.auth){if(!document.hidden){schedSync(300);if(!rt)rtStart()}else rtStop()}});
 
 /* ---- 로그인 · 가입 화면 ---- */
 function welcomeDialog(){
@@ -1429,7 +1471,7 @@ async function attachAccount(auth,fs,opts){
   if(opts.link&&P&&!P.auth){
     P.auth=auth;P.sync={last:0};
     const all=await dbAll();const dd={};all.forEach(i=>dd[i.id]={op:'put',t:Date.now()+Math.random()});setDirty(P,dd);
-    saveProfiles();paintSync('run');toast('로그인했어요. 이 기기의 메모를 올려요');schedSync(200);return;
+    saveProfiles();paintSync('run');toast('로그인했어요. 이 기기의 메모를 올려요');schedSync(200);rtStart();return;
   }
   p={id:uid(),name:auth.username,color:COLORS[profiles.length%COLORS.length],settings:{fs:fs??1,theme:'auto',folders:DEF_FOLDERS.slice(),ai:false},lock:null,lockApp:false,created:Date.now(),auth,sync:{last:0}};
   profiles.push(p);saveProfiles();
