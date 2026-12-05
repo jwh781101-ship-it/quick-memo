@@ -632,6 +632,10 @@ html[data-easy=on] .chip{font-size:min(calc(var(--cu)*1.05),5.2vw)}
   html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) .app{padding-bottom:calc(var(--cu)*10.5 + env(safe-area-inset-bottom))}
   html[data-easy=on]:is([data-fs="4"],[data-fs="5"],[data-fs="6"]) #toast{bottom:calc(var(--cu)*11 + env(safe-area-inset-bottom))}
 }
+:root{--link:#1A5FD0}
+[data-theme=dark]{--link:#8AB4FF}
+.bd-view{white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:0}
+.bd-view a{color:var(--link);text-decoration:underline;text-underline-offset:2px;word-break:break-all;-webkit-tap-highlight-color:rgba(0,0,0,.08)}
 </style>
 </head>
 <body>
@@ -1175,7 +1179,7 @@ async function openEditor(it,opts={}){
     if(!e.items||!e.items.length)e.items=[{t:'',done:false}];
     if(it.kind!=='secret'){e.orig={ts:it.upd,title:it.title,body:it.body,items:JSON.parse(JSON.stringify(it.items||[]))};e.origSig=sigOf(e)}
   }else{e=blank(opts.kind);if(opts.prefill){e.title=opts.prefill.title||'';e.body=opts.prefill.text||''}}
-  E=e;editorDirty=!!opts.prefill;paintUnsaved();histPush();
+  E=e;viewMode=!!it&&e.kind==='memo'&&hasLinks(e.body);editorDirty=!!opts.prefill;paintUnsaved();histPush();
   $('#editor').hidden=false;document.body.style.overflow='hidden';
   $('#eTitle').value=E.title||'';paintKind();renderAtt();paintHead();paintDetails();assist();
   if(!it&&!opts.prefill)setTimeout(()=>$('#eTitle').focus(),80);
@@ -1274,7 +1278,7 @@ function paintKind(){
   document.querySelectorAll('#kseg button').forEach(b=>b.classList.toggle('on',b.dataset.k===E.kind));
   const kb=$('#kbody');
   $('#details').style.display='';$('#related').style.display=E.kind==='secret'?'none':'';
-  if(E.kind==='memo'){kb.innerHTML=`<textarea class="bd" id="eBody" placeholder="내용을 입력하세요">${esc(E.body)}</textarea>`;const t=$('#eBody');t.oninput=()=>{E.body=t.value;dirty();fit(t)};fit(t)}
+  if(E.kind==='memo'){kb.innerHTML=`<div class="bd bd-view" id="eView" aria-label="메모 내용(글을 누르면 편집)" ${viewMode?'':'hidden'}>${renderLinks(E.body)}</div><textarea class="bd" id="eBody" placeholder="내용을 입력하세요" ${viewMode?'hidden':''}>${esc(E.body)}</textarea>`;const t=$('#eBody');t.oninput=()=>{E.body=t.value;dirty();fit(t)};$('#eView').onclick=ev=>{if(ev.target.closest('a'))return;exitView(viewOffset(ev))};if(!viewMode)fit(t)}
   else if(E.kind==='todo'){
     const draw=()=>{kb.innerHTML=E.items.map((x,i)=>`<div class="todoitem ${x.done?'done':''}"><input type="checkbox" ${x.done?'checked':''} data-i="${i}" aria-label="완료"><input type="text" value="${esc(x.t)}" data-i="${i}" placeholder="할 일"><button type="button" data-d="${i}" aria-label="항목 삭제"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('')+'<button class="addrow" id="addit" type="button">＋ 항목 추가</button>';
       kb.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=()=>{E.items[+c.dataset.i].done=c.checked;dirty();draw()});
@@ -1297,6 +1301,44 @@ function paintKind(){
   }
 }
 function fit(t){t.style.height='auto';t.style.height=Math.max(t.scrollHeight,140)+'px'}
+/* ===== 링크 자동 인식: 메모를 열면 링크가 눌리는 보기 모드, 글을 누르면 편집 ===== */
+const LINK_CH="A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&'()*+,;=%";
+const LINK_RE=new RegExp("https?:\\/\\/["+LINK_CH+"]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:com|net|org|io|kr|app|dev|ai|link|page|site|xyz|info|tv|gg|me)(?::\\d+)?(?:\\/["+LINK_CH+"]*)?","gi");
+function linkParts(text){
+  const src=String(text||'');const out=[];let last=0;LINK_RE.lastIndex=0;let m;
+  while((m=LINK_RE.exec(src))){
+    let t=m[0];const s=m.index;const web=/^https?:/i.test(t);
+    if(!web&&s>0&&/[A-Za-z0-9@._-]/.test(src[s-1]))continue;
+    t=t.replace(/[.,;:!?)\]}'"]+$/,'');
+    if(!web&&!/\.[a-z]{2,}/i.test(t))continue;
+    if(s>last)out.push({t:src.slice(last,s),o:last});
+    out.push({t,o:s,href:web?t:'https://'+t});
+    last=s+t.length;LINK_RE.lastIndex=last;
+  }
+  if(last<src.length)out.push({t:src.slice(last),o:last});
+  return out;
+}
+const hasLinks=text=>linkParts(text).some(p=>p.href);
+const renderLinks=text=>linkParts(text).map(p=>p.href?'<a href="'+esc(p.href)+'" target="_blank" rel="noopener noreferrer" data-o="'+p.o+'">'+esc(p.t)+'</a>':'<span data-o="'+p.o+'">'+esc(p.t)+'</span>').join('')+'\u200b';
+let viewMode=false;
+function viewOffset(ev){
+  try{
+    let node,off;
+    if(document.caretPositionFromPoint){const c=document.caretPositionFromPoint(ev.clientX,ev.clientY);node=c&&c.offsetNode;off=c&&c.offset}
+    else if(document.caretRangeFromPoint){const r=document.caretRangeFromPoint(ev.clientX,ev.clientY);node=r&&r.startContainer;off=r&&r.startOffset}
+    if(!node)return null;
+    const el=(node.nodeType===3?node.parentElement:node).closest('[data-o]');
+    if(!el)return null;
+    return Number(el.dataset.o)+(node.nodeType===3?off:0);
+  }catch{return null}
+}
+function exitView(off){
+  if(!viewMode)return;viewMode=false;
+  const v=$('#eView'),t=$('#eBody');if(!v||!t)return;
+  v.hidden=true;t.hidden=false;t.value=E.body||'';fit(t);t.focus();
+  const p=typeof off==='number'?Math.max(0,Math.min(t.value.length,off)):t.value.length;
+  try{t.setSelectionRange(p,p)}catch{}
+}
 $('#kseg').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.dataset.k===E.kind)return;
   const k=b.dataset.k;
   if(k==='secret'&&!(await ensureUnlocked()))return;
@@ -1495,7 +1537,7 @@ $('#fCam').onchange=async e=>{if(E)await addImages([...e.target.files]);e.target
 $('#fPic').onchange=async e=>{if(E)await addImages([...e.target.files]);e.target.value=''};
 document.addEventListener('paste',async e=>{if(!E||$('#editor').hidden)return;const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();await addImages(fs)}});
 function insertIntoBody(t){
-  if(E.kind==='memo'){const a=$('#eBody');if(document.activeElement===a){const s=a.selectionStart;a.value=a.value.slice(0,s)+t+a.value.slice(a.selectionEnd)}else{a.value=a.value+(a.value&&!/\n$/.test(a.value)?'\n':'')+t}E.body=a.value;fit(a)}
+  if(E.kind==='memo'){exitView();const a=$('#eBody');if(document.activeElement===a){const s=a.selectionStart;a.value=a.value.slice(0,s)+t+a.value.slice(a.selectionEnd)}else{a.value=a.value+(a.value&&!/\n$/.test(a.value)?'\n':'')+t}E.body=a.value;fit(a)}
   else if(E.kind==='todo'){const last=E.items[E.items.length-1];if(last&&!last.t){last.t=t}else E.items.push({t,done:false});paintKind()}
   else{E.sec.note=(E.sec.note?E.sec.note+' ':'')+t;paintKind()}
   dirty();
@@ -1539,7 +1581,7 @@ function startSR(){
     sr=new SR();sr.lang='ko-KR';sr.continuous=true;sr.interimResults=true;
     const getBase=()=>E.kind==='memo'?E.body:(E.kind==='todo'?'':E.sec.note);
     baseTxt=getBase();finalTxt='';srOn=true;
-    const put=t=>{if(E.kind==='memo'){E.body=t;const a=$('#eBody');if(a){a.value=t;fit(a)}}else if(E.kind==='secret'){E.sec.note=t;const n=$('#sNote');if(n)n.value=t}};
+    const put=t=>{if(E.kind==='memo'){exitView();E.body=t;const a=$('#eBody');if(a){a.value=t;fit(a)}}else if(E.kind==='secret'){E.sec.note=t;const n=$('#sNote');if(n)n.value=t}};
     sr.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)finalTxt+=r[0].transcript+' ';else interim+=r[0].transcript}
       const sep=baseTxt&&!/\s$/.test(baseTxt)?' ':'';
       if(E.kind==='todo'){$('#live').textContent=(finalTxt+interim)||'듣고 있어요…'}
