@@ -102,6 +102,7 @@ mark{background:#FFE08A;color:#000;border-radius:.2rem;padding:0 .1rem}
 .eh .tbtn{border:0;background:transparent;font-size:1.2rem;min-width:2.5rem;height:2.5rem;padding:0 .4rem;border-radius:.7rem}
 .eh .tbtn.back{font-size:1.3rem;flex:none}
 .eh .tbtn[hidden]{display:none!important}
+.mini.lk.on{background:var(--soft);color:var(--soft-ink)}
 .eh .tbtn.pri{background:var(--main);color:var(--main-ink);font-weight:800;font-size:1rem;padding:0 .9rem;margin-left:.2rem;white-space:nowrap;flex:none}
 .eh .tbtn.on{background:var(--soft)}
 .eb{flex:1;overflow:auto;padding:1rem .95rem 1rem;max-width:44rem;width:100%;margin:0 auto}
@@ -845,6 +846,32 @@ async function ensureUnlocked(){
   toast('번호가 계속 틀려서 잠시 멈췄어요');return false;
 }
 
+/* 잠근 메모는 열 때마다 번호를 확인한다(앞서 입력한 번호를 기억해 두지 않는다). 번호가 아직 없으면 지금 만든다. */
+async function askPinKey(desc){
+  if(!P.lock){if(!(await ensureUnlocked()))return null;return sessionKey}
+  for(let i=0;i<5;i++){
+    const pin=await pinDialog({title:'잠금 번호 입력',desc:i?'번호가 맞지 않아요. 다시 입력해 주세요.':(desc||'잠긴 메모를 열려면 번호가 필요해요.'),okText:'확인'});
+    if(!pin)return null;
+    try{const key=await deriveKey(pin,P.lock.salt);await decObj(key,P.lock.check);sessionKey=key;return key}catch(e){}
+  }
+  toast('번호가 계속 틀려서 잠시 멈췄어요');return null;
+}
+/* 목록 카드의 자물쇠: 잠기지 않은 메모는 번호(처음이면 새로 만들기)를 입력하면 바로 잠기고, 잠긴 메모는 번호를 입력하면 풀린다 */
+async function lockFromList(it){
+  if(it.kind==='secret')return;
+  if(E&&E.id===it.id&&!(await closeEditor()))return;
+  const cur=(await rawGet(it.id))||it;
+  if(cur.lk){
+    const key=await askPinKey('잠금을 풀려면 번호가 필요해요.');if(!key)return;
+    try{const c=await decObj(key,cur.lk);cur.body=c.body||'';cur.items=c.items||[];delete cur.lk;cur.upd=Date.now();await dbPut(cur);sessionKey=null;await load();toast('잠금을 풀었어요')}
+    catch(e){sessionKey=null;toast('열 수 없어요. 번호가 다른 기기 것일 수 있어요')}
+    return;
+  }
+  const key=await askPinKey(P.lock?'이 메모를 잠그려면 번호를 입력해 주세요.':'');if(!key)return;
+  cur.lk=await encObj(key,{body:cur.kind==='memo'?(cur.body||''):'',items:cur.kind==='todo'?(cur.items||[]):[]});
+  cur.body='';cur.items=[];cur.hist=[];cur.upd=Date.now();await dbPut(cur);sessionKey=null;await load();toast('잠갔어요. 열 때마다 번호를 물어요');
+}
+
 /* ================= 프로필 / 저장소 ================= */
 let profiles=GL.get('profiles',[]),P=null,db=null,pendingAct=null;
 function saveProfiles(){GL.set('profiles',profiles)}
@@ -1060,7 +1087,7 @@ function render(){
     else{const arr=it.items||[];pv='<div class="tl">'+arr.slice(0,4).map((x,i)=>`<label class="${x.done?'done':''}"><input type="checkbox" data-i="${i}" ${x.done?'checked':''} ${it.del||selecting?'disabled':''}><span>${hl(x.t,terms)}</span></label>`).join('')+(arr.length>4?`<div class="hint">외 ${arr.length-4}개</div>`:'')+'</div>'}
     const allImgs=it.lk?[]:(it.files||[]).filter(f=>f.type.startsWith('image/')),imgs=allImgs.slice(0,2),aud=it.lk?0:(it.files||[]).filter(f=>f.type.startsWith('audio/')).length;
     const tg=(it.tags||[]).length?`<div class="tags">${it.tags.map(t=>`<span data-t="${esc(t)}">#${hl(t,terms)}</span>`).join('')}</div>`:'';
-    const acts=it.del?`<button class="mini rs" type="button" aria-label="복원"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button class="mini pg" type="button" aria-label="완전히 삭제"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>`:`<button class="mini s" type="button" aria-label="중요 표시">${it.star?IC('starfill'):IC('star')}</button>${it.remind&&filter==='remind'?'<button class="mini rc" type="button" aria-label="알림 끄기"><svg class="ic" aria-hidden="true"><use href="#i-bellx"/></svg></button>':''}<button class="mini h2" type="button" aria-label="보내기"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button><button class="mini dl" type="button" aria-label="휴지통으로"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></button>`;
+    const acts=it.del?`<button class="mini rs" type="button" aria-label="복원"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button class="mini pg" type="button" aria-label="완전히 삭제"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>`:`${it.kind==='secret'?'':`<button class="mini lk ${it.lk?'on':''}" type="button" aria-label="${it.lk?'잠금 풀기':'잠그기'}"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></button>`}<button class="mini s" type="button" aria-label="중요 표시">${it.star?IC('starfill'):IC('star')}</button>${it.remind&&filter==='remind'?'<button class="mini rc" type="button" aria-label="알림 끄기"><svg class="ic" aria-hidden="true"><use href="#i-bellx"/></svg></button>':''}<button class="mini h2" type="button" aria-label="보내기"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button><button class="mini dl" type="button" aria-label="휴지통으로"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></button>`;
     n.innerHTML=`<div class="h">${selecting?'<span class="chk"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span>':''}<div class="title">${hl(title,terms)}</div><div class="badges">${badges}</div></div>${pv}${tg}${imgs.length?'<div class="thumbs"></div>':''}
       <div class="foot"><span>${fmtDate(it.upd)}</span>${it.kind==='todo'&&!it.lk?`<span>· ${(it.items||[]).filter(x=>x.done).length}/${(it.items||[]).length}</span>`:''}${aud?`<span>· <svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg>${aud}</span>`:''}${it.del?`<span>· ${Math.max(0,30-Math.floor((Date.now()-it.del)/864e5))}일 후 삭제</span>`:''}<span class="sp"></span>${selecting?'':acts}</div>`;
     const th=n.querySelector('.thumbs');imgs.forEach(f=>{const u=URL.createObjectURL(f.blob);urls.push(u);const im=new Image();im.src=u;im.alt='첨부 사진';th.appendChild(im)});if(allImgs.length>2){const h=document.createElement('div');h.className='hint';h.textContent='사진 '+(allImgs.length-2)+'장 더 있어요';th.appendChild(h)}
@@ -1072,6 +1099,7 @@ function render(){
       openEditor(it)};
     n.querySelectorAll('.tl input').forEach(c=>c.onchange=async()=>{it.items[+c.dataset.i].done=c.checked;it.upd=Date.now();await dbPut(it);await load()});
     const on=(sel2,fn)=>{const b=n.querySelector(sel2);if(b)b.onclick=fn};
+    on('.lk',()=>lockFromList(it));
     on('.s',async()=>{it.star=!it.star;await dbPut(it);await load()});
     on('.rc',async()=>{it.remind=null;it.fired=false;await dbPut(it);await load();toast('알림을 껐어요')});
     on('.h2',()=>shareItem(it));
@@ -1162,7 +1190,7 @@ const TPL=[
 const md=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()};
 const isDesk=()=>matchMedia('(min-width:1024px)').matches;
 let E=null,editorDirty=false,eurls=[],autoT=null,assistT=null,saving=false;
-const APP_VER='v25';
+const APP_VER='v26';
 let histEd=false,skipPop=0;
 function histPush(){if(!isDesk()&&!histEd){try{history.pushState({qm:1},'');histEd=true}catch(e){}}}
 function histPop(){if(histEd){histEd=false;skipPop++;try{history.back()}catch(e){skipPop--}}}
@@ -1181,8 +1209,8 @@ async function openEditor(it,opts={}){
       try{e.sec=await decObj(sessionKey,it.sec)}catch(err){toast('열 수 없어요. 번호가 다른 기기 것일 수 있어요');return}
     }
     if(it.lk&&it.kind!=='secret'){
-      if(!(await ensureUnlocked()))return;
-      try{const c=await decObj(sessionKey,it.lk);e.body=c.body||'';e.items=(c.items&&c.items.length)?c.items:[{t:'',done:false}];e.locked=true}catch(err){toast('열 수 없어요. 번호가 다른 기기 것일 수 있어요');return}
+      const lkey=await askPinKey('잠긴 메모를 열려면 번호가 필요해요.');if(!lkey)return;
+      try{const c=await decObj(lkey,it.lk);e.body=c.body||'';e.items=(c.items&&c.items.length)?c.items:[{t:'',done:false}];e.locked=true}catch(err){toast('열 수 없어요. 번호가 다른 기기 것일 수 있어요');return}
     }
     if(!e.items||!e.items.length)e.items=[{t:'',done:false}];
     if(it.kind!=='secret'&&!it.lk){e.orig={ts:it.upd,title:it.title,body:it.body,items:JSON.parse(JSON.stringify(it.items||[]))};e.origSig=sigOf(e)}
@@ -1213,7 +1241,7 @@ function initSplit(id,kind){
 initSplit('sp1','side');initSplit('sp2','list');applyCols();
 addEventListener('resize',()=>{if(isDesk()&&(colW.side||colW.list)){const c=curCols();setCols(colW.side||c.side,colW.list||c.list,false)}});
 function markActive(){document.querySelectorAll('#list .note').forEach(n=>n.classList.toggle('act',!!(E&&E.id&&n.dataset.id===E.id)))}
-function dropEditor(){if(!E)return;clearTimeout(autoT);if(rec)stopRec();$('#editor').hidden=true;document.body.style.overflow='';eurls.forEach(u=>URL.revokeObjectURL(u));eurls=[];E=null;editorDirty=false;histPop()}
+function dropEditor(){if(!E)return;if(E.locked&&E.kind!=='secret')sessionKey=null;clearTimeout(autoT);if(rec)stopRec();$('#editor').hidden=true;document.body.style.overflow='';eurls.forEach(u=>URL.revokeObjectURL(u));eurls=[];E=null;editorDirty=false;histPop()}
 function paintHead(){const s=$('#eStar');s.innerHTML=E.star?IC('starfill'):IC('star');s.classList.toggle('on',!!E.star);$('#ePin').classList.toggle('on',!!E.pin);$('#eAI').style.display=(E.kind==='secret'||E.locked)?'none':'';const lb=$('#eLock');if(lb)lb.hidden=!(E.locked&&E.kind!=='secret')}
 function dirty(){editorDirty=true;if(!E)return;paintUnsaved();clearTimeout(assistT);assistT=setTimeout(assist,500)}
 function paintUnsaved(){const b=$('#eDone');if(b)b.classList.toggle('unsaved',!!(E&&editorDirty&&hasContent()))}
@@ -1387,6 +1415,7 @@ async function closeEditor(){
     if(ch==='discard')DRAFT.clear();
     if(ch==='save'){const r=await persist(true);if(!r)return false}
   }
+  if(E.locked&&E.kind!=='secret')sessionKey=null;
   $('#editor').hidden=true;document.body.style.overflow='';eurls.forEach(u=>URL.revokeObjectURL(u));eurls=[];E=null;editorDirty=false;paintUnsaved();markActive();histPop();return true;
 }
 $('#eBack').onclick=()=>closeEditor();
