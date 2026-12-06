@@ -1190,7 +1190,7 @@ const TPL=[
 const md=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()};
 const isDesk=()=>matchMedia('(min-width:1024px)').matches;
 let E=null,editorDirty=false,eurls=[],autoT=null,assistT=null,saving=false;
-const APP_VER='v26';
+const APP_VER='v27';
 let histEd=false,skipPop=0;
 function histPush(){if(!isDesk()&&!histEd){try{history.pushState({qm:1},'');histEd=true}catch(e){}}}
 function histPop(){if(histEd){histEd=false;skipPop++;try{history.back()}catch(e){skipPop--}}}
@@ -1314,7 +1314,7 @@ function paintKind(){
   document.querySelectorAll('#kseg button').forEach(b=>b.classList.toggle('on',b.dataset.k===E.kind));
   const kb=$('#kbody');
   $('#details').style.display='';$('#related').style.display=E.kind==='secret'?'none':'';
-  if(E.kind==='memo'){kb.innerHTML=`<div class="bd bd-view" id="eView" aria-label="메모 내용(글을 누르면 편집)" ${viewMode?'':'hidden'}>${renderLinks(E.body)}</div><textarea class="bd" id="eBody" placeholder="내용을 입력하세요" ${viewMode?'hidden':''}>${esc(E.body)}</textarea>`;const t=$('#eBody');t.oninput=()=>{E.body=t.value;dirty();fit(t)};$('#eView').onclick=ev=>{if(ev.target.closest('a'))return;exitView(viewOffset(ev))};if(!viewMode)fit(t)}
+  if(E.kind==='memo'){kb.innerHTML=`<div class="bd bd-view" id="eView" aria-label="메모 내용(글을 누르면 편집)" ${viewMode?'':'hidden'}>${renderLinks(E.body)}</div><textarea class="bd" id="eBody" placeholder="내용을 입력하세요" ${viewMode?'hidden':''}>${esc(E.body)}</textarea>`;const t=$('#eBody');t.oninput=()=>{E.body=t.value;dirty();fit(t)};$('#eView').onclick=ev=>{if(ev.target.closest('a'))return;exitView(viewOffset(ev),ev.clientY)};if(!viewMode)fit(t)}
   else if(E.kind==='todo'){
     const draw=()=>{kb.innerHTML=E.items.map((x,i)=>`<div class="todoitem ${x.done?'done':''}"><input type="checkbox" ${x.done?'checked':''} data-i="${i}" aria-label="완료"><input type="text" value="${esc(x.t)}" data-i="${i}" placeholder="할 일"><button type="button" data-d="${i}" aria-label="항목 삭제"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('')+'<button class="addrow" id="addit" type="button">＋ 항목 추가</button>';
       kb.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=()=>{E.items[+c.dataset.i].done=c.checked;dirty();draw()});
@@ -1336,7 +1336,8 @@ function paintKind(){
     $('#gen').onclick=()=>{const cs='abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*';const a=crypto.getRandomValues(new Uint32Array(14));const pw=[...a].map(x=>cs[x%cs.length]).join('');E.sec.pw=pw;$('#sPw').value=pw;$('#sPw').type='text';$('#eye').textContent='숨기기';editorDirty=true;toast('만들었어요. 저장해야 남아요')};
   }
 }
-function fit(t){t.style.height='auto';t.style.height=Math.max(t.scrollHeight,140)+'px'}
+// 높이를 다시 재는 동안 칸이 잠깐 줄어 바깥 스크롤이 맨 위쪽으로 튀므로, 재고 나서 스크롤 위치를 되돌린다
+function fit(t){const sc=t.closest('.eb');const top=sc?sc.scrollTop:0;t.style.height='auto';t.style.height=Math.max(t.scrollHeight,140)+'px';if(sc&&sc.scrollTop!==top)sc.scrollTop=top}
 /* ===== 링크 자동 인식: 메모를 열면 링크가 눌리는 보기 모드, 글을 누르면 편집 ===== */
 const LINK_CH="A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&'()*+,;=%";
 const LINK_RE=new RegExp("https?:\\/\\/["+LINK_CH+"]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:com|net|org|io|kr|app|dev|ai|link|page|site|xyz|info|tv|gg|me)(?::\\d+)?(?:\\/["+LINK_CH+"]*)?","gi");
@@ -1368,13 +1369,27 @@ function viewOffset(ev){
     return Number(el.dataset.o)+(node.nodeType===3?off:0);
   }catch{return null}
 }
-function exitView(off){
+function exitView(off,tapY){
   if(!viewMode)return;viewMode=false;
   const v=$('#eView'),t=$('#eBody');if(!v||!t)return;
-  v.hidden=true;t.hidden=false;t.value=E.body||'';fit(t);t.focus();
+  const sc=$('#ebody'),top=sc?sc.scrollTop:0,ed=$('#editor'),yRel=typeof tapY==='number'&&ed?tapY-ed.getBoundingClientRect().top:null;
+  // 보기 화면과 같은 높이로 먼저 맞춘 뒤 바꿔서, 누른 자리 그대로 화면이 머물게 한다
+  t.value=E.body||'';t.style.height=Math.max(v.offsetHeight,140)+'px';
+  v.hidden=true;t.hidden=false;fit(t);if(sc)sc.scrollTop=top;
+  try{t.focus({preventScroll:true})}catch{t.focus()}
   const p=typeof off==='number'?Math.max(0,Math.min(t.value.length,off)):t.value.length;
   try{t.setSelectionRange(p,p)}catch{}
+  if(sc)sc.scrollTop=top;
+  // 키보드가 올라온 뒤에도 누른 자리가 키보드 뒤에 가려지면 그만큼만 올려 준다
+  if(yRel!==null&&window.visualViewport&&!isDesk()){setTimeout(()=>{const vv=window.visualViewport,tools=document.querySelector('.etools'),th=tools?tools.offsetHeight:90;const need=yRel-(vv.height-th-40);if(need>0&&sc)sc.scrollTop=top+need},480)}
 }
+/* 아이폰: 키보드가 올라오면 화면이 위로 밀려 머리줄이 사라지고 아래로 다른 화면이 비치는 문제를 막기 위해, 편집기를 눈에 보이는 영역(visualViewport)에 맞춘다 */
+(function(){const vv=window.visualViewport;if(!vv)return;
+  const sync=()=>{const ed=document.getElementById('editor');if(!ed)return;
+    if(ed.hidden||isDesk()||window.innerHeight-vv.height<=80){ed.style.top='';ed.style.height='';ed.style.bottom='';return}
+    ed.style.bottom='auto';ed.style.top=vv.offsetTop+'px';ed.style.height=vv.height+'px'};
+  vv.addEventListener('resize',sync);vv.addEventListener('scroll',sync);
+})();
 $('#kseg').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.dataset.k===E.kind)return;
   const k=b.dataset.k;
   if(k==='secret'&&!(await ensureUnlocked()))return;
