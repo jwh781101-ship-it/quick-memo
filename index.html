@@ -880,10 +880,29 @@ function openDB(id){return new Promise((res,rej)=>{const r=indexedDB.open(dbName
 const store=m=>db.transaction('items',m).objectStore('items');
 const hid=it=>!!it&&(it.kind==='secret'||!!it.lk);   // 내용을 가린 메모(비밀번호 메모 또는 잠근 메모)
 const norm=it=>({local:false,kind:'memo',title:'',body:'',items:[],star:false,pin:false,folder:'',tags:[],del:null,remind:null,repeat:'none',fired:false,hist:[],files:[],...it});
-const dbAll=()=>new Promise((res,rej)=>{const r=store('readonly').getAll();r.onsuccess=()=>res(r.result.map(norm));r.onerror=()=>rej(r.error)});
-const rawPut=v=>new Promise((res,rej)=>{const r=store('readwrite').put(v);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
+const dbAll=()=>new Promise((res,rej)=>{const r=store('readonly').getAll();r.onsuccess=()=>res(r.result.map(x=>norm(unpackFiles(x))));r.onerror=()=>rej(r.error)});
+/* 사진은 Blob 그대로가 아니라 바이트(ArrayBuffer)로 저장한다. 아이폰 사파리는 IndexedDB 안의 Blob 파일을 잃어버려 사진이 깨지는 일이 있어서다 */
+async function packFiles(v){
+  if(!v||!v.files||!v.files.length)return v;const fs=[];
+  for(const f of v.files){
+    if(f&&f.blob&&typeof f.blob.arrayBuffer==='function'){
+      let buf=null;try{buf=await f.blob.arrayBuffer()}catch(e){}
+      if(buf&&buf.byteLength){fs.push({name:f.name,type:f.type,path:f.path,buf,bt:f.blob.type||f.type});continue}
+      if(f.path){fs.push({name:f.name,type:f.type,path:f.path,miss:1});continue}
+    }else if(f&&(f.buf||f.miss)){fs.push(f);continue}
+    fs.push(f);
+  }
+  return {...v,files:fs};
+}
+function unpackFiles(it){
+  if(it&&it.files&&it.files.some(f=>f&&(f.buf||f.miss))){
+    it.files=it.files.map(f=>f&&f.buf?{name:f.name,type:f.type,path:f.path,blob:new Blob([f.buf],{type:f.bt||f.type})}:(f&&f.miss?{name:f.name,type:f.type,path:f.path,blob:new Blob([],{type:f.type}),miss:true}:f));
+  }
+  return it;
+}
+const rawPut=async v=>{v=await packFiles(v);return new Promise((res,rej)=>{const r=store('readwrite').put(v);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})};
 const rawDel=id=>new Promise((res,rej)=>{const r=store('readwrite').delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)});
-const rawGet=id=>new Promise((res,rej)=>{const r=store('readonly').get(id);r.onsuccess=()=>res(r.result?norm(r.result):null);r.onerror=()=>rej(r.error)});
+const rawGet=id=>new Promise((res,rej)=>{const r=store('readonly').get(id);r.onsuccess=()=>res(r.result?norm(unpackFiles(r.result)):null);r.onerror=()=>rej(r.error)});
 const dbPut=async v=>{v.sv=Date.now();await rawPut(v);if(P&&P.auth){markDirty(v.id,v.local?'del':'put');schedSync(1500)}};
 const dbDel=async id=>{await rawDel(id);if(P&&P.auth){markDirty(id,'del');schedSync(1500)}};
 function inits(n){return (String(n).trim()[0]||'?').toUpperCase()}
@@ -1090,7 +1109,7 @@ function render(){
     const acts=it.del?`<button class="mini rs" type="button" aria-label="복원"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button><button class="mini pg" type="button" aria-label="완전히 삭제"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>`:`${it.kind==='secret'?'':`<button class="mini lk ${it.lk?'on':''}" type="button" aria-label="${it.lk?'잠금 풀기':'잠그기'}"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></button>`}<button class="mini s" type="button" aria-label="중요 표시">${it.star?IC('starfill'):IC('star')}</button>${it.remind&&filter==='remind'?'<button class="mini rc" type="button" aria-label="알림 끄기"><svg class="ic" aria-hidden="true"><use href="#i-bellx"/></svg></button>':''}<button class="mini h2" type="button" aria-label="보내기"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button><button class="mini dl" type="button" aria-label="휴지통으로"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></button>`;
     n.innerHTML=`<div class="h">${selecting?'<span class="chk"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span>':''}<div class="title">${hl(title,terms)}</div><div class="badges">${badges}</div></div>${pv}${tg}${imgs.length?'<div class="thumbs"></div>':''}
       <div class="foot"><span>${fmtDate(it.upd)}</span>${it.kind==='todo'&&!it.lk?`<span>· ${(it.items||[]).filter(x=>x.done).length}/${(it.items||[]).length}</span>`:''}${aud?`<span>· <svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg>${aud}</span>`:''}${it.del?`<span>· ${Math.max(0,30-Math.floor((Date.now()-it.del)/864e5))}일 후 삭제</span>`:''}<span class="sp"></span>${selecting?'':acts}</div>`;
-    const th=n.querySelector('.thumbs');imgs.forEach(f=>{const u=URL.createObjectURL(f.blob);urls.push(u);const im=new Image();im.src=u;im.alt='첨부 사진';th.appendChild(im)});if(allImgs.length>2){const h=document.createElement('div');h.className='hint';h.textContent='사진 '+(allImgs.length-2)+'장 더 있어요';th.appendChild(h)}
+    const th=n.querySelector('.thumbs');imgs.forEach(f=>{const u=URL.createObjectURL(f.blob);urls.push(u);const im=new Image();im.onerror=()=>repairFiles();im.src=u;im.alt='첨부 사진';th.appendChild(im)});if(allImgs.length>2){const h=document.createElement('div');h.className='hint';h.textContent='사진 '+(allImgs.length-2)+'장 더 있어요';th.appendChild(h)}
     n.onclick=e=>{
       if(selecting){e.preventDefault();if(sel.has(it.id))sel.delete(it.id);else sel.add(it.id);n.classList.toggle('sel',sel.has(it.id));$('#selcnt').textContent=sel.size+'개';return}
       const tag=e.target.closest('[data-t]');if(tag){fTag=tag.dataset.t;render();return}
@@ -1190,7 +1209,7 @@ const TPL=[
 const md=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()};
 const isDesk=()=>matchMedia('(min-width:1024px)').matches;
 let E=null,editorDirty=false,eurls=[],autoT=null,assistT=null,saving=false;
-const APP_VER='v27';
+const APP_VER='v28';
 let histEd=false,skipPop=0;
 function histPush(){if(!isDesk()&&!histEd){try{history.pushState({qm:1},'');histEd=true}catch(e){}}}
 function histPop(){if(histEd){histEd=false;skipPop++;try{history.back()}catch(e){skipPop--}}}
@@ -1600,14 +1619,14 @@ function renderAtt(){
   const box=$('#att');box.innerHTML='';if(!E)return;
   E.files.forEach((f,i)=>{
     const d=document.createElement('div');const u=URL.createObjectURL(f.blob);eurls.push(u);
-    if(f.type.startsWith('image/')){d.className='ac';d.innerHTML=`<img src="${u}" alt="첨부 사진">`;d.querySelector('img').onclick=()=>openLb(u)}
+    if(f.type.startsWith('image/')){d.className='ac';d.innerHTML=`<img src="${u}" alt="첨부 사진">`;const ig=d.querySelector('img');ig.onclick=()=>openLb(u);ig.onerror=()=>{if(f.path)repairFiles();else if(!window.__badPhoto){window.__badPhoto=1;toast('이 사진은 기기에서 읽을 수 없어요. 지우고 다시 붙여 주세요')}}}
     else{d.className='ac aud';d.innerHTML=`<span><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span><audio controls src="${u}"></audio>`}
     const x=document.createElement('button');x.className='x';x.type='button';x.innerHTML=IC('x');x.setAttribute('aria-label','첨부 삭제');x.onclick=()=>{E.files.splice(i,1);dirty();renderAtt()};
     d.appendChild(x);box.appendChild(d);
   });
 }
 async function shrink(file){try{const bmp=await createImageBitmap(file);const s=Math.min(1,1600/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,'image/jpeg',.86))||file}catch(e){return file}}
-async function addImages(list){let n=0;for(const f of list){if(!f||!f.type||!f.type.startsWith('image/'))continue;const b=await shrink(f);E.files.push({name:'사진'+(E.files.length+1)+'.jpg',type:b.type||'image/jpeg',blob:b});n++}if(n){dirty();renderAtt();toast(n+'장 붙였어요')}}
+async function addImages(list){let n=0;for(const f of list){if(!f||!f.type||!f.type.startsWith('image/'))continue;const b0=await shrink(f);let b=b0;try{b=new Blob([await b0.arrayBuffer()],{type:b0.type||'image/jpeg'})}catch(e){}E.files.push({name:'사진'+(E.files.length+1)+'.jpg',type:b.type||'image/jpeg',blob:b});n++}if(n){dirty();renderAtt();toast(n+'장 붙였어요')}}
 $('#bCam').onclick=()=>$('#fCam').click();$('#bPic').onclick=()=>$('#fPic').click();
 $('#fCam').onchange=async e=>{if(E)await addImages([...e.target.files]);e.target.value=''};
 $('#fPic').onchange=async e=>{if(E)await addImages([...e.target.files]);e.target.value=''};
@@ -1887,6 +1906,31 @@ async function getToken(p){
     a.access=j.access_token;a.refresh=j.refresh_token;a.exp=Date.now()+(j.expires_in||3600)*1000;delete a.bad;saveProfiles();return a.access;
   }catch(e){return null}
 }
+let repairing=false;const repairedProf=new Set();
+/* 깨졌거나 비어 버린 사진을 서버 사본으로 다시 받아 채운다 */
+async function repairFiles(){
+  if(!P||!P.auth||repairing||!navigator.onLine)return;repairing=true;const prof=P;
+  try{
+    const tok=await getToken(prof);if(!tok)return;let fixed=0;
+    for(const it of await dbAll()){
+      if(it.local)continue;
+      for(const f of it.files||[]){
+        if(!f.path||!f.blob)continue;let bad=!f.blob.size;
+        if(!bad){try{await f.blob.arrayBuffer()}catch(e){bad=true}}
+        if(!bad)continue;
+        try{
+          const nb=await downloadFile(tok,f.path);if(!nb||!nb.size)continue;
+          const cur=await rawGet(it.id);if(!cur)continue;
+          for(const g of cur.files||[])if(g.path===f.path){g.blob=nb;delete g.miss}
+          await rawPut(cur);
+          if(E&&E.id===it.id)for(const g of E.files||[])if(g.path===f.path){g.blob=nb;delete g.miss}
+          fixed++;
+        }catch(e){}
+      }
+    }
+    if(fixed&&P===prof){await load();if(E)renderAtt();toast('깨진 사진 '+fixed+'장을 서버에서 복구했어요')}
+  }catch(e){}finally{repairing=false}
+}
 const DK=p=>'qm_dirty_'+p.id;
 const getDirty=p=>{try{return JSON.parse(localStorage.getItem(DK(p))||'{}')}catch(e){return {}}};
 const setDirty=(p,d)=>{try{localStorage.setItem(DK(p),JSON.stringify(d))}catch(e){}};
@@ -1956,9 +2000,9 @@ async function sync(manual){
         if(!pullTake(local,row))continue;
         const files=[];
         for(const f of (data.files||[])){
-          const old=local&&(local.files||[]).find(x=>x.path===f.path&&x.blob);
+          const old=local&&(local.files||[]).find(x=>x.path===f.path&&x.blob&&x.blob.size);
           if(old){files.push(old);continue}
-          try{files.push({name:f.name,type:f.type,path:f.path,blob:await downloadFile(tok,f.path)})}catch(e){}
+          try{files.push({name:f.name,type:f.type,path:f.path,blob:await downloadFile(tok,f.path)})}catch(e){files.push({name:f.name,type:f.type,path:f.path,blob:new Blob([],{type:f.type}),miss:true})}
         }
         await rawPut(norm({...data,id:row.id,upd:data.upd||row.upd,sv:row.upd,files}));pulled++;
         if(d[row.id]){delete d[row.id];setDirty(prof,d)}
@@ -1988,7 +2032,7 @@ async function sync(manual){
       if(rows.length)await sbReq('/rest/v1/memo_notes?on_conflict=user_id,id',tok,{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)});
       const cur=getDirty(prof);batch.forEach(x=>{if(cur[x.id]&&cur[x.id].t===x.t)delete cur[x.id]});setDirty(prof,cur);
     }
-    prof.sync={last,at:Date.now(),v:2};saveProfiles();ok=true;
+    prof.sync={last,at:Date.now(),v:2};saveProfiles();ok=true;if(!repairedProf.has(prof.id)){repairedProf.add(prof.id);setTimeout(repairFiles,1500)}
   }catch(e){
     if(e.message!=='switched'&&e.message!=='offline'){console.error('sync',e.message);if(manual)toast(/인터넷|다시 로그인/.test(e.message)?e.message:'동기화하지 못했어요. 잠시 후 다시 시도할게요')}
     else if(manual&&e.message==='offline')toast('인터넷이 연결되면 동기화돼요');
@@ -2020,6 +2064,7 @@ async function rtStart(){
 }
 setInterval(()=>{if(P&&P.auth&&!document.hidden)rtStart()},50*60*1000);
 setInterval(()=>{if(P&&P.auth&&!document.hidden)sync()},20000);
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 addEventListener('online',()=>{if(P&&P.auth){sync();rtStart()}});
 addEventListener('focus',()=>{if(P&&P.auth)schedSync(200)});
 document.addEventListener('visibilitychange',()=>{if(P&&P.auth){if(!document.hidden){schedSync(300);if(!rt)rtStart()}else rtStop()}});
