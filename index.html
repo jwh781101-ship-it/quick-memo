@@ -1209,7 +1209,7 @@ const TPL=[
 const md=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()};
 const isDesk=()=>matchMedia('(min-width:1024px)').matches;
 let E=null,editorDirty=false,eurls=[],autoT=null,assistT=null,saving=false;
-const APP_VER='v29';
+const APP_VER='v30';
 let histEd=false,skipPop=0;
 function histPush(){if(!isDesk()&&!histEd){try{history.pushState({qm:1},'');histEd=true}catch(e){}}}
 function histPop(){if(histEd){histEd=false;skipPop++;try{history.back()}catch(e){skipPop--}}}
@@ -1669,7 +1669,7 @@ $('#bPaste').onclick=async()=>{
 let rec=null,stream=null,chunks=[],tick=null,t0=0,sr=null,srOn=false,baseTxt='',finalTxt='',recHid=false,wl=null;
 async function wakeOn(){try{if(navigator.wakeLock&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
 function wakeOff(){try{wl&&wl.release()}catch(e){}wl=null}
-document.addEventListener('visibilitychange',()=>{if(rec){if(document.hidden)recHid=true;else wakeOn()}});
+document.addEventListener('visibilitychange',()=>{if(rec){if(document.hidden)recHid=true;else{wakeOn();if(rec.dictOnly&&srOn&&!srRun)srKick()}}});
 /* 녹음 조각을 1초마다 따로 저장해 두었다가, 앱이 갑자기 꺼져도 복구 */
 const DRAFT=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('qm_draft',1);r.onupgradeneeded=()=>r.result.createObjectStore('c',{keyPath:'k'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
   return {async add(sid,n,blob,type){try{if(!P)return;const d=await open();d.transaction('c','readwrite').objectStore('c').put({k:sid+':'+String(n).padStart(6,'0'),sid,n,blob,type,pid:P.id,ts:Date.now()})}catch(e){}},
@@ -1688,26 +1688,67 @@ async function recoverDraft(){
 }
 (function(){let n=0;const iv=setInterval(()=>{if(++n>40){clearInterval(iv);return}if(P&&typeof db!=='undefined'&&db&&!E&&!$('#dlg').open&&!rec){clearInterval(iv);recoverDraft()}},1500)})();
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const IS_AND=/Android/i.test(navigator.userAgent)&&!/iPhone|iPad|iPod/i.test(navigator.userAgent);
 const fmtT=s=>Math.floor(s/60)+':'+pad(Math.floor(s%60));
-function startSR(){
-  if(!SR)return;
-  try{
-    sr=new SR();sr.lang='ko-KR';sr.continuous=true;sr.interimResults=true;
-    const getBase=()=>E.kind==='memo'?E.body:(E.kind==='todo'?'':E.sec.note);
-    baseTxt=getBase();finalTxt='';srOn=true;
-    const put=t=>{if(E.kind==='memo'){exitView();E.body=t;const a=$('#eBody');if(a){a.value=t;fit(a)}}else if(E.kind==='secret'){E.sec.note=t;const n=$('#sNote');if(n)n.value=t}};
-    sr.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)finalTxt+=r[0].transcript+' ';else interim+=r[0].transcript}
-      const sep=baseTxt&&!/\s$/.test(baseTxt)?' ':'';
-      if(E.kind==='todo'){$('#live').textContent=(finalTxt+interim)||'듣고 있어요…'}
-      else{put(baseTxt+sep+finalTxt+interim);$('#live').textContent=interim||'듣고 있어요…'}
-      dirty()};
-    sr.onend=()=>{if(srOn&&rec){try{if(E.kind==='todo'){commitTodoSpeech()}baseTxt=getBase();finalTxt='';sr.start()}catch(e){}}};
-    sr.onerror=()=>{};sr.start();
-  }catch(e){sr=null}
+let srRun=false,srT=0,srQuick=0,srGot=false,srErr='';
+const liveMsg=t=>{const l=$('#live');if(l)l.textContent=t};
+const srBase=()=>!E?'':(E.kind==='memo'?E.body:(E.kind==='todo'?'':E.sec.note));
+/* 받아쓰기가 더 못 이어질 때: 받아쓰기 전용 모드면 녹음을 끝내고 토스트, 녹음과 같이 쓰는 중이면 녹음은 두고 안내만 */
+function srFail(msg){
+  srOn=false;try{commitTodoSpeech()}catch(e){}try{sr&&sr.stop()}catch(e){}sr=null;
+  if(rec&&rec.dictOnly){rec._user=true;rec.stop();toast(msg)}else liveMsg(msg)
 }
-function commitTodoSpeech(){const t=finalTxt.trim();if(t&&E.kind==='todo'){insertIntoBody(t);finalTxt=''}}
+function srKick(){if(!sr||!srOn||!rec)return;try{srT=Date.now();baseTxt=srBase();finalTxt='';sr.start()}catch(e){}}
+function startSR(){
+  if(!SR)return false;
+  try{
+    const s=new SR();sr=s;s.lang='ko-KR';s.continuous=true;s.interimResults=true;
+    baseTxt=srBase();finalTxt='';srOn=true;srRun=false;srQuick=0;srGot=false;srErr='';
+    const put=t=>{if(!E)return;if(E.kind==='memo'){exitView();E.body=t;const a=$('#eBody');if(a){a.value=t;fit(a)}}else if(E.kind==='secret'){E.sec.note=t;const n=$('#sNote');if(n)n.value=t}};
+    s.onstart=()=>{if(s!==sr)return;srRun=true;srT=Date.now()};
+    s.onresult=e=>{if(s!==sr||!E)return;
+      /* 이번 인식 구간의 결과 전체에서 다시 만든다. 안드로이드에서 같은 문장이 여러 번 확정되거나 앞 문장에 이어 붙어 오는 경우를 걸러냄 */
+      const fl=[];let interim='';
+      for(let i=0;i<e.results.length;i++){const r=e.results[i];const t=((r[0]&&r[0].transcript)||'').trim();if(!t)continue;
+        if(r.isFinal){const last=fl.length?fl[fl.length-1]:null;
+          if(last!==null&&t.length>=3&&t===last)continue;
+          if(last!==null&&last.length>=3&&t.length>last.length&&t.startsWith(last)){fl[fl.length-1]=t;continue}
+          fl.push(t)}
+        else interim+=(interim?' ':'')+t}
+      finalTxt=fl.length?fl.join(' ')+' ':'';
+      if(fl.length||interim){srGot=true;srQuick=0;srErr=''}
+      const sep=baseTxt&&!/\s$/.test(baseTxt)?' ':'';
+      if(E.kind==='todo'){liveMsg((finalTxt+interim)||'듣고 있어요…')}
+      else{put(baseTxt+sep+finalTxt+interim);liveMsg(interim||'듣고 있어요…')}
+      dirty()};
+    s.onend=()=>{if(s!==sr)return;srRun=false;if(!(srOn&&rec))return;
+      if(Date.now()-srT<1000){if(++srQuick>=3){srFail(srErr||'받아쓰기가 계속 끊겨서 멈췄어요');return}}else srQuick=0;
+      try{commitTodoSpeech();baseTxt=srBase();finalTxt='';srT=Date.now();s.start()}
+      catch(err){setTimeout(()=>{if(s===sr&&srOn&&rec){try{srT=Date.now();s.start()}catch(e2){srFail('받아쓰기를 이어가지 못했어요')}}},300)}};
+    s.onerror=e=>{if(s!==sr)return;const k=e&&e.error;
+      if(k==='no-speech'||k==='aborted')return;
+      if(k==='not-allowed'||k==='service-not-allowed'){srFail('받아쓰기 권한이 꺼져 있어요');return}
+      if(k==='audio-capture')srErr=rec&&rec.dictOnly?'마이크를 쓸 수 없어요. 다른 앱이 쓰고 있는지 확인해 주세요':'마이크가 녹음과 겹쳐 받아쓰기를 못 해요';
+      else if(k==='network')srErr='인터넷 연결이 필요해요';
+      else srErr='받아쓰기에 실패했어요'+(k?' ('+k+')':'');
+      liveMsg(srErr)};
+    srT=Date.now();s.start();return true;
+  }catch(e){sr=null;srFail('받아쓰기를 시작하지 못했어요');return false}
+}
+function commitTodoSpeech(){const t=finalTxt.trim();if(t&&E&&E.kind==='todo'){insertIntoBody(t);finalTxt=''}}
+/* 받아쓰기 전용(안드로이드): MediaRecorder 없이 받아쓰기만. 기존 흐름이 rec로 '녹음 중'을 판단하므로 같은 모양의 자리표시 객체를 둔다 */
+function mkDictRec(){const r={dictOnly:true,state:'recording',mimeType:'',_user:false,_cb:null,
+  stop(){if(r.state==='inactive')return;r.state='inactive';const u=r._user,cb=r._cb;if(rec===r)rec=null;srOn=false;try{sr&&sr.stop()}catch(e){}sr=null;clearInterval(tick);recUiOff();
+    if(E&&u&&!srGot)toast('받아 적은 내용이 없어요');cb&&cb()}};return r}
+function recUiOn(){$('#recbar').hidden=false;$('#bRec').classList.add('on');$('#bRec').innerHTML='<span><svg class="ic f" aria-hidden="true"><use href="#i-stop"/></svg></span>멈춤';clearInterval(tick);tick=setInterval(()=>{$('#rt').textContent=fmtT((Date.now()-t0)/1000)},300)}
 async function startRec(){
   if(!E)return;
+  const wantSR=!!(P&&P.settings.dict!==false);
+  if(IS_AND&&SR&&wantSR){
+    rec=mkDictRec();chunks=[];recHid=false;wakeOn();t0=Date.now();recUiOn();liveMsg('듣고 있어요…');
+    toast('갤럭시에서는 받아 적기만 돼요. 소리 녹음이 필요하면 설정에서 받아 적기를 끄세요');
+    startSR();return
+  }
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('이 브라우저는 녹음을 지원하지 않아요');return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){toast('마이크 권한이 필요해요');return}
   const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/aac'].find(m=>MediaRecorder.isTypeSupported(m))||'';
@@ -1718,8 +1759,9 @@ async function startRec(){
     if(E&&blob.size>0){E.files.push({name:'녹음'+(E.files.filter(f=>f.type.startsWith('audio/')).length+1)+'.'+ext,type,blob});dirty();renderAtt();toast(userStop?'녹음을 붙였어요':'녹음이 중간에 멈췄어요. 여기까지는 붙여 뒀어요'+(recHid?' (화면이 꺼지거나 다른 앱으로 나가면 폰이 녹음을 멈춰요)':''))}
     if(!userStop){srOn=false;try{sr&&sr.stop()}catch(e){}sr=null;clearInterval(tick);recUiOff()}
     cb&&cb()};
-  rec.start(1000);wakeOn();t0=Date.now();$('#recbar').hidden=false;$('#bRec').classList.add('on');$('#bRec').innerHTML='<span><svg class="ic f" aria-hidden="true"><use href="#i-stop"/></svg></span>멈춤';
-  tick=setInterval(()=>{$('#rt').textContent=fmtT((Date.now()-t0)/1000)},300);if(P&&P.settings.dict!==false)startSR();
+  rec.start(1000);wakeOn();t0=Date.now();recUiOn();
+  liveMsg(wantSR&&!SR?'이 브라우저는 글 받아쓰기를 지원하지 않아요. 크롬에서 열어 주세요':'듣고 있어요…');
+  if(wantSR)startSR();
 }
 function recUiOff(){wakeOff();$('#recbar').hidden=true;$('#bRec').classList.remove('on');$('#bRec').innerHTML='<span><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span>녹음'}
 function stopRec(){srOn=false;try{if(E&&E.kind==='todo')commitTodoSpeech();sr&&sr.stop()}catch(e){}sr=null;clearInterval(tick);recUiOff();if(rec){rec._user=true;if(rec.state!=='inactive')rec.stop()}}
@@ -1805,7 +1847,7 @@ function openSettings(){
    <div class="plan"><b>이용 안내</b><br>지금은 모든 기능을 무료 체험으로 열어 두었고, AI는 하루 사용 한도가 있어요.${aiLeft!=null?' (오늘 남은 한도 '+aiLeft+'점)':''}<br>정식 출시 때 AI·사진 글자 추출·기기 간 동기화는 유료(프리미엄)로 나뉠 예정이에요.</div>
    <div class="sec">녹음</div>
    <label class="opt" style="display:flex;gap:.6rem;align-items:center"><input type="checkbox" id="dicton" ${s.dict!==false?'checked':''} style="width:1.2rem;height:1.2rem"> 녹음할 때 말한 내용을 글로도 받아 적기</label>
-   <p class="hint">녹음이 자꾸 끊기면 이 칸을 꺼 보세요. 일부 아이폰에서는 받아 적기와 녹음이 마이크를 두고 부딪힐 수 있어요. 끄면 소리만 녹음돼요.</p>
+   <p class="hint">녹음이 자꾸 끊기면 이 칸을 꺼 보세요. 일부 아이폰에서는 받아 적기와 녹음이 마이크를 두고 부딪힐 수 있어요. 끄면 소리만 녹음돼요.<br>안드로이드(갤럭시)에서는 받아 적기가 켜져 있으면 글자만 받아 적고 소리 파일은 만들어지지 않아요. 소리 녹음이 필요하면 이 칸을 꺼 주세요.</p>
    <div class="sec">알림</div>
    <button class="opt" id="nt" type="button"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>알림 권한 ${('Notification' in window)?(Notification.permission==='granted'?'(허용됨)':Notification.permission==='denied'?'(차단됨 · 브라우저 설정에서 변경)':'허용하기'):'(이 브라우저는 지원 안 함)'}</button>
    <div class="sec">잠금</div>
