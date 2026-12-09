@@ -1209,7 +1209,7 @@ const TPL=[
 const md=()=>{const d=new Date();return (d.getMonth()+1)+'/'+d.getDate()};
 const isDesk=()=>matchMedia('(min-width:1024px)').matches;
 let E=null,editorDirty=false,eurls=[],autoT=null,assistT=null,saving=false;
-const APP_VER='v28';
+const APP_VER='v29';
 let histEd=false,skipPop=0;
 function histPush(){if(!isDesk()&&!histEd){try{history.pushState({qm:1},'');histEd=true}catch(e){}}}
 function histPop(){if(histEd){histEd=false;skipPop++;try{history.back()}catch(e){skipPop--}}}
@@ -1419,7 +1419,7 @@ $('#kseg').addEventListener('click',async e=>{const b=e.target.closest('button')
 $('#eTitle').addEventListener('input',e=>{E.title=e.target.value;dirty()});
 $('#eStar').onclick=()=>{E.star=!E.star;dirty();paintHead()};
 $('#ePin').onclick=()=>{E.pin=!E.pin;dirty();paintHead();toast(E.pin?'목록 맨 위에 고정해요':'고정을 풀었어요')};
-function unsavedDlg(sec){return new Promise(res=>{const d=openDlg('<h3>저장하지 않고 나갈까요?</h3><p class="d">저장하지 않으면 지금 쓴 내용이 사라져요.'+(sec?' 비밀번호 메모는 저장해야 남아요.':'')+'</p><button class="opt pri" id="us" type="button">저장하고 나가기</button><button class="opt danger" id="ud" type="button">저장 안 함 (내용 버리기)</button><button class="opt ctr" id="uc" type="button">계속 쓰기</button>');let done=false;const f=v=>{if(done)return;done=true;d.close();res(v)};d.querySelector('#us').onclick=()=>f('save');d.querySelector('#ud').onclick=()=>f('discard');d.querySelector('#uc').onclick=()=>f('stay');d.oncancel=()=>f('stay')})}
+function unsavedDlg(sec){return new Promise(res=>{const d=openDlg('<h3>저장하지 않고 나갈까요?</h3><p class="d">저장하지 않으면 지금 쓴 내용이 사라져요.'+(sec?' 비밀번호 메모는 저장해야 남아요.':'')+'</p><button class="opt pri" id="us" type="button">저장하고 나가기</button><button class="opt danger ctr" id="ud" type="button">저장 안 함 (내용 버리기)</button><button class="opt ctr" id="uc" type="button">계속 쓰기</button>');let done=false;const f=v=>{if(done)return;done=true;d.close();res(v)};d.querySelector('#us').onclick=()=>f('save');d.querySelector('#ud').onclick=()=>f('discard');d.querySelector('#uc').onclick=()=>f('stay');d.oncancel=()=>f('stay')})}
 /* ===== 메모별 잠금: 글·할 일 내용을 숫자 번호(비밀번호 메모와 같은 번호)로 암호화한다 ===== */
 async function toggleLock(){
   if(!E||E.kind==='secret')return;
@@ -1471,6 +1471,7 @@ async function persist(quiet){
     if(E.kind!=='secret'&&!lockedNow&&!E.folder){const f=autoFolder({title:E.title,body:E.kind==='memo'?E.body:'',items:E.kind==='todo'?E.items:[]});if(f&&folders().includes(f)&&!E._noAuto){E.folder=f;E._noAuto=true;if(!$('#editor').hidden)paintDetails()}}
     if(E.kind!=='secret'&&!lockedNow&&E.id&&E.orig&&!E.histDone&&sigOf(E)!==E.origSig){E.hist=[E.orig,...(E.hist||[]).filter(h=>h.ts!==E.orig.ts)].slice(0,15);E.histDone=true}
     const r={id:E.id||uid(),kind:E.kind,title:E.title.trim(),body:(E.kind==='memo'&&!lockedNow)?E.body:'',items:(E.kind==='todo'&&!lockedNow)?E.items.filter(x=>x.t.trim()):[],star:!!E.star,pin:!!E.pin,local:!!E.local,folder:E.folder||'',tags:E.tags.slice(),del:null,remind:E.kind==='secret'?null:E.remind,repeat:E.repeat||'none',fired:!!E.fired,hist:(E.kind==='secret'||lockedNow)?[]:(E.hist||[]),ts:E.ts||now,upd:now,files:E.files.slice()};
+    {const pa=aiPack(lockedNow);if(pa)r.ai=pa}
     if(E.kind==='secret'){if(!sessionKey&&!(await ensureUnlocked()))return null;r.sec=await encObj(sessionKey,E.sec)}
     if(lockedNow)r.lk=await encObj(sessionKey,{body:E.kind==='memo'?E.body:'',items:E.kind==='todo'?E.items.filter(x=>x.t.trim()):[]});
     await dbPut(r);E.id=r.id;E.ts=r.ts;editorDirty=false;paintUnsaved();DRAFT.clear();await load();return r;
@@ -1516,29 +1517,43 @@ function printNote(e){
 }
 
 /* ================= AI 도우미 (필요할 때만, 토큰 최소) ================= */
-let aiLeft=null;
+let aiLeft=null,aiErr=null;
 async function aiEnsure(){
   if(!P.auth){toast('AI 기능은 로그인 후 쓸 수 있어요 (설정 > 계정)');return false}
   if(P.settings.ai)return true;
   const ok=await confirmDlg('AI 기능을 켤까요?','정리, 요약, 분류, 의미 검색, 사진 글자 추출을 누를 때만 해당 메모 글(또는 사진)이 AI 서버로 전송돼 처리돼요. 서버는 내용을 저장하지 않지만 AI 제공사로 전달되니 민감한 내용은 쓰지 마세요. 비밀번호 메모는 절대 보내지 않아요.','켜기','취소');
   if(ok){P.settings.ai=true;saveProfiles()}return ok;
 }
-async function aiCall(task,body){
+async function aiCall(task,body,o){
   if(!(await aiEnsure()))return null;
   busy('AI가 읽는 중…');
   try{
     const tok=await getToken(P);if(!tok){unbusy();toast('다시 로그인이 필요해요');return null}
     const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({task,...body})});
     let j={};try{j=await r.json()}catch(e){}
-    if(!r.ok)throw new Error(j.error||'AI 요청에 실패했어요');
+    if(!r.ok){const er=new Error(j.error||'AI 요청에 실패했어요');er.status=r.status;throw er}
     if(typeof j.left==='number')aiLeft=j.left;return j;
-  }catch(e){toast(/fetch|network/i.test(e.message)?'인터넷 연결을 확인해 주세요':e.message);return null}
+  }catch(e){aiErr={status:e.status||0,msg:e.message};if(!(o&&o.quiet))toast(/fetch|network/i.test(e.message)?'인터넷 연결을 확인해 주세요':e.message);return null}
   finally{unbusy()}
 }
+/* 한 번 읽고(analyze 1회) 정리·요약·제목·분류를 모두 받아 두고, 같은 글이면 다시 읽지 않는다. 글이 바뀌면 다음 버튼에서 1회만 다시 읽는다 */
+function aiH(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)+'.'+s.length}
+async function aiRead(needOrg){
+  const t=curText(),h=aiH(t);
+  const c0=E.ai&&E.ai.h===h?E.ai:null;
+  if(c0&&(!needOrg||c0.org))return c0;
+  const org=E.kind==='memo';aiErr=null;
+  const j=await aiCall('analyze',{text:t,organize:org},{quiet:true});
+  if(j&&Array.isArray(j.lines)){const c={h,t:j.title||'',l:j.lines,f:j.folder||'기타',g:j.tags||[],org:(org&&j.body)?{title:j.title||'',body:j.body}:null};E.ai=c;return c}
+  if(!aiErr)return null;
+  if(aiErr.status===400&&/지원하지 않는/.test(aiErr.msg))return 'legacy';
+  toast(/fetch|network/i.test(aiErr.msg)?'인터넷 연결을 확인해 주세요':aiErr.msg);return null;
+}
+function aiPack(locked){const c=E&&E.ai;if(!c||locked||E.kind==='secret'||c.h!==aiH(curText()))return null;const o={h:c.h,t:c.t,l:c.l,f:c.f,g:c.g};if(c.org&&c.org.body&&c.org.body.length<=1500)o.org=c.org;return o}
 function previewDlg(title,html,okText){return new Promise(res=>{const d=openDlg(`<h3>${esc(title)}</h3><div class="pbox">${html}</div><button class="opt pri" id="py" type="button">${esc(okText)}</button><button class="opt ctr" id="pn" type="button">닫기</button>`);let done=false;const f=v=>{if(done)return;done=true;d.close();res(v)};d.querySelector('#py').onclick=()=>f(true);d.querySelector('#pn').onclick=()=>f(false);d.oncancel=()=>f(false)})}
 $('#eAI').onclick=()=>{
   if(E.kind==='secret'||E.locked)return toast(E.locked&&E.kind!=='secret'?'잠근 메모에는 AI를 쓰지 않아요':'비밀번호 메모에는 AI를 쓰지 않아요');
-  const d=openDlg(`<h3><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg>AI 도우미</h3><p class="d">누를 때만 작동해요. 짧은 글은 몇 원도 안 드는 가벼운 모델을 써요.${aiLeft!=null?' 오늘 남은 한도 '+aiLeft+'점.':''}</p>
+  const d=openDlg(`<h3><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg>AI 도우미</h3><p class="d">누를 때만 작동해요. 한 번 읽으면 같은 글은 정리·요약·제목·분류를 다시 읽지 않아요.${aiLeft!=null?' 오늘 남은 한도 '+aiLeft+'점.':''}</p>
    <button class="opt" id="a1" type="button"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg>정리 · 맞춤법 고치기<small>두서없는 글을 읽기 좋게 (메모 형식만)</small></button>
    <button class="opt" id="a2" type="button"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>3줄 요약<small>긴 메모를 세 줄로</small></button>
    <button class="opt" id="a3" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>자동 분류<small>폴더와 태그를 붙여 줘요</small></button>
@@ -1546,15 +1561,15 @@ $('#eAI').onclick=()=>{
    <button class="opt ctr" id="ac" type="button">닫기</button>`);
   const need=(min)=>{const t=curText();if(t.trim().length<(min||2)){toast('먼저 내용을 써 주세요');return null}return t};
   d.querySelector('#ac').onclick=()=>d.close();
-  d.querySelector('#a1').onclick=async()=>{if(E.kind!=='memo')return toast('정리는 메모 형식에서 쓸 수 있어요');const t=need();if(!t)return;d.close();const j=await aiCall('organize',{text:t});if(!j)return;
-    if(await previewDlg('이렇게 정리했어요',`<b>${esc(j.title)}</b>${esc(j.body)}`,'적용하기')){E.body=j.body;if(!E.title.trim()){E.title=j.title;$('#eTitle').value=j.title}paintKind();dirty();toast('적용했어요. 이전 내용은 이전 버전에 남아요')}};
-  d.querySelector('#a2').onclick=async()=>{const t=need(20);if(!t)return;d.close();const j=await aiCall('summarize',{text:t,lines:3});if(!j||!j.lines.length)return;
-    const txt=j.lines.map(x=>'- '+x).join('\n');
+  d.querySelector('#a1').onclick=async()=>{if(E.kind!=='memo')return toast('정리는 메모 형식에서 쓸 수 있어요');const t=need();if(!t)return;d.close();const c=await aiRead(true);if(!c)return;let j;if(c==='legacy')j=await aiCall('organize',{text:t});else if(c.org)j=c.org;else return toast('정리한 글을 만들지 못했어요');if(!j)return;
+    if(await previewDlg('이렇게 정리했어요',`<b>${esc(j.title)}</b>${esc(j.body)}`,'적용하기')){E.body=j.body;if(!E.title.trim()){E.title=j.title;$('#eTitle').value=j.title}paintKind();dirty();if(E.ai&&c!=='legacy')E.ai.h=aiH(curText());toast('적용했어요. 이전 내용은 이전 버전에 남아요')}};
+  d.querySelector('#a2').onclick=async()=>{const t=need(20);if(!t)return;d.close();const c=await aiRead(false);if(!c)return;let ls;if(c==='legacy'){const j0=await aiCall('summarize',{text:t,lines:3});ls=j0&&j0.lines}else ls=c.l;if(!ls||!ls.length)return;
+    const txt=ls.map(x=>'- '+x).join('\n');
     if(await previewDlg('3줄 요약',esc(txt),E.kind==='memo'?'맨 위에 넣기':'복사하기')){if(E.kind==='memo'){E.body='【요약】\n'+txt+'\n\n'+E.body;paintKind();dirty()}else{try{await navigator.clipboard.writeText(txt);toast('복사했어요')}catch(e){}}}};
-  d.querySelector('#a3').onclick=async()=>{const t=need();if(!t)return;d.close();const j=await aiCall('classify',{text:(E.title+'\n'+t)});if(!j)return;
+  d.querySelector('#a3').onclick=async()=>{const t=need();if(!t)return;d.close();const c=await aiRead(false);if(!c)return;let j;if(c==='legacy')j=await aiCall('classify',{text:(E.title+'\n'+t)});else j={folder:c.f,tags:c.g};if(!j)return;
     if(!folders().includes(j.folder)&&j.folder!=='기타'){}addFolder(j.folder);E.folder=j.folder;j.tags.forEach(x=>{if(!E.tags.includes(x)&&E.tags.length<8)E.tags.push(x)});paintDetails();dirty();toast('분류: '+j.folder+(j.tags.length?' · #'+j.tags.join(' #'):'')+' 로 분류했어요')};
-  d.querySelector('#a4').onclick=async()=>{const t=need();if(!t)return;d.close();const j=await aiCall('summarize',{text:t,lines:1});if(!j||!j.lines[0])return;
-    const ti=j.lines[0].replace(/[.。]$/,'').slice(0,30);if(await previewDlg('제목 제안',esc(ti),'제목으로 쓰기')){E.title=ti;$('#eTitle').value=ti;dirty()}};
+  d.querySelector('#a4').onclick=async()=>{const t=need();if(!t)return;d.close();const c=await aiRead(false);if(!c)return;let t1;if(c==='legacy'){const j1=await aiCall('summarize',{text:t,lines:1});t1=j1&&j1.lines[0]}else t1=c.t;if(!t1)return toast('제목을 만들지 못했어요');
+    const ti=t1.replace(/[.。]$/,'').slice(0,30);if(await previewDlg('제목 제안',esc(ti),'제목으로 쓰기')){E.title=ti;$('#eTitle').value=ti;dirty()}};
 };
 async function aiSearch(){
   const q=query.trim();if(q.length<2)return;
@@ -1577,6 +1592,7 @@ async function ocrPrep(f){
   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.7));
   return await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(',')[1]);fr.readAsDataURL(blob)});
 }
+const OCRC=new Map();
 $('#fOcr').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f||!E)return;
   if(!(await aiEnsure()))return;
@@ -1588,7 +1604,9 @@ $('#fOcr').onchange=async e=>{
   d.querySelector('#pn').onclick=()=>{ac.abort();d.close()};
   d.oncancel=()=>ac.abort();
   py.onclick=()=>{const v=txt.trim();d.close();if(v){insertIntoBody(v);dirty()}};
+  const okey=f.name+'|'+f.size+'|'+f.lastModified;
   try{
+    if(OCRC.has(okey)){txt=OCRC.get(okey);box.textContent=txt;py.disabled=false;return}
     let data,tok;
     try{[data,tok]=await Promise.all([ocrPrep(f),getToken(P)])}catch(err){return fail('사진을 열 수 없어요')}
     if(!tok)return fail('다시 로그인이 필요해요');
@@ -1603,6 +1621,7 @@ $('#fOcr').onchange=async e=>{
     }
     const v=txt.trim();
     if(!v||/^\(?글자 없음\)?$/.test(v))return fail('글자를 찾지 못했어요');
+    if(!midErr){if(OCRC.size>=12)OCRC.delete(OCRC.keys().next().value);OCRC.set(okey,v)}
     box.textContent=v;py.disabled=false;py.textContent=midErr?'받은 만큼 본문에 넣기':'본문에 넣기';
   }catch(err){
     if(ac.signal.aborted)return;
